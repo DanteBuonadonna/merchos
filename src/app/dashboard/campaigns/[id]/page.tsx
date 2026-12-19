@@ -4,6 +4,7 @@ import { requireAgency } from "@/lib/session";
 import { admin } from "@/lib/supabase/admin";
 import { campaignSpend } from "@/lib/usage";
 import RunPanel from "@/components/RunPanel";
+import SubmitButton from "@/components/SubmitButton";
 import { redoArtwork } from "@/lib/core/reset";
 import { revalidatePath } from "next/cache";
 
@@ -43,7 +44,7 @@ export default async function Campaign({ params }: { params: Promise<{ id: strin
           <p className="text-neutral-500">{c.industry} · {c.location} · rating {c.min_rating}+ · {c.min_reviews} to {c.max_reviews} reviews</p>
         </div>
         <div className="flex items-center gap-2">
-          <form action={redoAll}><button className="btn-ghost">Redo all artwork</button></form>
+          <form action={redoAll}><SubmitButton pending="Clearing old artwork…" done="Cleared. Click Design and draft">Redo all artwork</SubmitButton></form>
           <span className="pill">Spent ${spend.toFixed(2)} of ${Number(c.spend_cap_usd).toFixed(0)} cap</span>
         </div>
       </div>

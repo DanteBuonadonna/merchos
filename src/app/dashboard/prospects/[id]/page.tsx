@@ -6,6 +6,7 @@ import { env } from "@/lib/env";
 import { money } from "@/lib/core/quote";
 import EmailEditor from "@/components/EmailEditor";
 import { lookByKey } from "@/lib/catalog";
+import SubmitButton from "@/components/SubmitButton";
 import { redoArtwork } from "@/lib/core/reset";
 import { revalidatePath } from "next/cache";
 
@@ -30,6 +31,7 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
   async function designAnyway() {
     "use server";
     await admin().from("prospects").update({ stage: "enriched", skip_reason: null, qualified: null, brand: { ...(p.brand ?? {}), force_design: true } }).eq("id", id).eq("agency_id", agency.id);
+    revalidatePath(`/dashboard/prospects/${id}`);
   }
 
   async function redo() {
@@ -65,7 +67,7 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
           <div className="flex flex-wrap items-center gap-3 text-sm text-amber-700">
             <span>Skipped: {p.skip_reason}</span>
             {p.skip_reason.startsWith("No way to reach") && (
-              <form action={designAnyway}><button className="btn-ghost">Design anyway (I&apos;ll walk in or call)</button></form>
+              <form action={designAnyway}><SubmitButton pending="Queuing…" done="Queued. Run Design and draft on the campaign">Design anyway (I&apos;ll walk in or call)</SubmitButton></form>
             )}
           </div>
         )}
@@ -76,7 +78,7 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
         <section className="grid gap-3">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-xl font-extrabold">Artwork</h2>
-            <form action={redo}><button className="btn-ghost">Redo artwork</button></form>
+            <form action={redo}><SubmitButton pending="Clearing…" done="Cleared. Run Design and draft on the campaign">Redo artwork</SubmitButton></form>
           </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {["mark_light", "feature_light", "mark_dark", "feature_dark"].map((k) => {
