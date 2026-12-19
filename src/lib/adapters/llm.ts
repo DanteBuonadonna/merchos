@@ -1,7 +1,12 @@
 import { env } from "@/lib/env";
 
-/** One call to a small Claude model; returns the first JSON object in the reply. */
-export async function llmJson<T>(system: string, user: string, maxTokens = 900): Promise<T> {
+type Schema = { type: "object"; properties: Record<string, unknown>; required: string[] };
+
+/**
+ * One call to a small Claude model that must answer through a tool, so the reply is always
+ * structured data matching `schema` instead of free text.
+ */
+export async function llmJson<T>(system: string, user: string, schema: Schema, maxTokens = 1200): Promise<T> {
   if (!env.anthropicKey) throw new Error("ANTHROPIC_API_KEY is not set");
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -14,14 +19,14 @@ export async function llmJson<T>(system: string, user: string, maxTokens = 900):
       model: env.llmModel,
       max_tokens: maxTokens,
       system,
+      tools: [{ name: "answer", description: "Return the answer.", input_schema: schema }],
+      tool_choice: { type: "tool", name: "answer" },
       messages: [{ role: "user", content: user }],
     }),
   });
-  if (!res.ok) throw new Error(`LLM call failed: ${res.status} ${await res.text()}`);
+  if (!res.ok) throw new Error(`AI call failed: ${res.status} ${(await res.text()).slice(0, 300)}`);
   const json = await res.json();
-  const text: string = (json.content ?? []).map((c: { text?: string }) => c.text ?? "").join("");
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start < 0 || end < start) throw new Error("LLM reply had no JSON");
-  return JSON.parse(text.slice(start, end + 1)) as T;
+  const block = (json.content ?? []).find((c: { type: string }) => c.type === "tool_use");
+  if (!block) throw new Error(`AI gave no structured answer (stop: ${json.stop_reason})`);
+  return block.input as T;
 }

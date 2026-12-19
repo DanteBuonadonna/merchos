@@ -59,7 +59,7 @@ export async function advance(agency: Agency, prospectId: string) {
 
       case "enriched": {
         const brand = await llmJson<Brand>(
-          "You qualify local businesses for a custom merch agency and describe their brand. Reply with JSON only.",
+          "You qualify local businesses for a custom merch agency and describe their brand. Answer with the answer tool.",
           `Business: ${biz.name}
 Category: ${(biz.types ?? []).join(", ")}
 Google rating: ${biz.rating} from ${biz.review_count} reviews
@@ -75,6 +75,15 @@ audience (who their customers are, under 12 words),
 logo_is_single_color (boolean guess from the site),
 logo_is_dark (boolean guess),
 hook (one specific, true and flattering detail from the website text to open an email with, under 20 words; empty string if nothing specific).`,
+          {
+            type: "object",
+            properties: {
+              fit: { type: "boolean" }, reason: { type: "string" }, franchise: { type: "boolean" },
+              vibe: { type: "string" }, audience: { type: "string" },
+              logo_is_single_color: { type: "boolean" }, logo_is_dark: { type: "boolean" }, hook: { type: "string" },
+            },
+            required: ["fit", "reason", "franchise", "vibe", "audience", "logo_is_single_color", "logo_is_dark", "hook"],
+          },
         );
         await logUsage(agency.id, "anthropic", "brand_analysis", PRICES.llm_call, prospectId);
         const merged = { ...(p.brand ?? {}), ...brand };
@@ -242,15 +251,15 @@ async function draftOutreach(agency: Agency, p: any) {
 
   const items = (designs ?? []).map((d) => `${d.template.label} at about $${Number(d.unit_price).toFixed(0)} each`).join("; ");
   const draft = await llmJson<{ subject: string; body: string }>(
-    "You write short, warm cold emails for a small custom merch studio. Plain language, no hype, no exclamation marks in the subject, under 110 words in the body. Never invent facts about the business. Reply with JSON only.",
+    "You write short, warm cold emails for a small custom merch studio. Plain language, no hype, no exclamation marks in the subject, under 110 words in the body. Never invent facts about the business. Answer with the answer tool.",
     `From: ${agency.sender_name ?? ""} at ${agency.name}
 To: the owner of ${p.business.name} (${p.brand?.vibe ?? ""}; customers: ${p.brand?.audience ?? ""})
 Specific detail to open with (may be empty): ${p.brand?.hook ?? ""}
 We already made merch concepts with ${designs?.[0]?.uses_their_logo === false ? "their name" : "their logo"}: ${items}.
 Minimum order ${agency.min_order_qty} pieces; we handle printing and shipping.
 The body must mention the link placeholder {{PROPOSAL_LINK}} once, on its own line, and end with a one-line question. Do not include a signature.
-Return JSON: {"subject": "...", "body": "..."}`,
-    600,
+Answer with the subject line and the email body.`,
+    { type: "object", properties: { subject: { type: "string" }, body: { type: "string" } }, required: ["subject", "body"] },
   );
   await logUsage(agency.id, "anthropic", "email_draft", PRICES.llm_call, p.id);
   const link = `${process.env.NEXT_PUBLIC_APP_URL}/p/${prop!.token}`;

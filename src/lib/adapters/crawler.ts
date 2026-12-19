@@ -1,7 +1,7 @@
 import * as cheerio from "cheerio";
 
 const UA = "Mozilla/5.0 (compatible; MerchOSBot/0.1; +https://regularssupply.co)";
-const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+const EMAIL_RE = /(?<![A-Z0-9._%+-])[A-Z][A-Z0-9._%+-]*@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.(?:com|net|org|co|us|biz|info|io|bar|pub|beer|cafe|coffee|restaurant|fitness|golf|club|nyc|nj|pa|uk|ca)(?![A-Z0-9-])/gi;
 const JUNK_EMAIL = /(example|sentry|wixpress|domain|email|yourname|\.png|\.jpg|\.webp|godaddy|squarespace)/i;
 
 async function get(url: string, ms = 10000) {
@@ -39,6 +39,9 @@ function parse(html: string, base: string): SiteInfo {
     const e = ($(a).attr("href") ?? "").replace(/^mailto:/i, "").split("?")[0].trim();
     if (e) emails.add(e.toLowerCase());
   });
+  // Put spaces between elements so words from neighbouring tags don't run together.
+  $("script, style, noscript").remove();
+  $("br, p, div, li, span, a, td, h1, h2, h3, h4, h5, h6, footer, header, section").each((_, el) => { $(el).append(" "); });
   const bodyText = $("body").text().replace(/\s+/g, " ");
   for (const m of bodyText.match(EMAIL_RE) ?? []) emails.add(m.toLowerCase());
 
