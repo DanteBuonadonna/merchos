@@ -40,7 +40,7 @@ export default async function Outreach() {
             const prop = (Array.isArray(p.proposal) ? p.proposal[0] : p.proposal) as any;
             const link = prop ? `${env.appUrl}/p/${prop.token}` : "";
             const channels = channelsFor(b);
-            const base = { business: b.name, hook: p.brand?.hook, link, sender: agency.sender_name, studio: agency.name };
+            const base = { business: b.name, dm: p.brand?.dm, shortName: p.brand?.short_name, link, sender: agency.sender_name, studio: agency.name };
             const messages = Object.fromEntries(channels.map((c) => [c.key, c.key === "phone" ? phoneScript(base) : shortMessage({ ...base, channel: c.key })]));
             const img = thumb(p.id);
             return (

@@ -330,17 +330,31 @@ async function draftOutreach(agency: Agency, p: any) {
   const { data: prop } = await db.from("proposals").select("token").eq("prospect_id", p.id).single();
 
   const items = (designs ?? []).map((d) => `${d.template.label} at about $${Number(d.unit_price).toFixed(0)} each`).join("; ");
-  const draft = await llmJson<{ subject: string; body: string }>(
-    "You write short, warm cold emails for a small custom merch studio. Plain language, no hype, no exclamation marks in the subject, under 110 words in the body. Never invent facts about the business. Answer with the answer tool.",
-    `From: ${agency.sender_name ?? ""} at ${agency.name}
-To: the owner of ${p.business.name} (${p.brand?.vibe ?? ""}; customers: ${p.brand?.audience ?? ""})
-Specific detail to open with (may be empty): ${p.brand?.hook ?? ""}
-We already made merch concepts with ${designs?.[0]?.uses_their_logo === false ? "their name" : "their logo"}: ${items}.
-Minimum order ${agency.min_order_qty} pieces; we handle printing and shipping.
-The body must mention the link placeholder {{PROPOSAL_LINK}} once, on its own line, and end with a one-line question. Do not include a signature.
-Answer with the subject line and the email body.`,
-    { type: "object", properties: { subject: { type: "string" }, body: { type: "string" } }, required: ["subject", "body"] },
+  const draft = await llmJson<{ short_name: string; dm: string; subject: string; body: string }>(
+    `You write first messages for a small local merch studio, as the owner, a real person. They must read like a person typed them, not like marketing.
+Rules for everything you write:
+- Call the business what locals call it: drop legal and category words ("Freddy's Lake House Bar And Grill" -> "Freddy's", "EARLY AMERICAN TAVERN" -> "Early American Tavern"). Normal capitalization.
+- Never describe the business back to them, list their food or quote their website. No adjectives like authentic, scenic, vibrant, iconic, elevate, unique.
+- At most one small, specific, casual detail, only if it fits naturally. Usually none.
+- No hype, no emoji, no exclamation marks except possibly one in a greeting.
+Answer with the answer tool.`,
+    `Sender: ${agency.sender_name ?? ""} from ${agency.name}
+Business: ${p.business.name}
+Background for you only, do not repeat it: ${p.brand?.vibe ?? ""}; customers: ${p.brand?.audience ?? ""}; detail: ${p.brand?.hook ?? ""}
+We already made merch concepts with ${designs?.[0]?.uses_their_logo === false ? "their name" : "their logo"}: ${items}. Minimum ${agency.min_order_qty} pieces; we handle printing and shipping.
+
+Write:
+1. short_name: the name locals use.
+2. dm: an Instagram DM / contact-form message, 25 to 45 words. Starts "Hey <short name>". Says we made some shirt, hoodie and hat ideas for them, puts {{PROPOSAL_LINK}} on its own line, offers to tweak anything, ends with a short casual question. No signature.
+   Example of the tone: "Hey Freddy's, I run a small merch studio and mocked up some shirts, hoodies and hats for you guys.\n\n{{PROPOSAL_LINK}}\n\nHappy to change anything. Want to see them printed?"
+3. subject and body: a cold email, under 90 words, same voice, {{PROPOSAL_LINK}} once on its own line, ends with a one-line question, no signature. Subject under 6 words, lower-key, no exclamation mark.`,
+    {
+      type: "object",
+      properties: { short_name: { type: "string" }, dm: { type: "string" }, subject: { type: "string" }, body: { type: "string" } },
+      required: ["short_name", "dm", "subject", "body"],
+    },
   );
+  await db.from("prospects").update({ brand: { ...(p.brand ?? {}), short_name: draft.short_name, dm: draft.dm } }).eq("id", p.id);
   await logUsage(agency.id, "anthropic", "email_draft", PRICES.llm_call, p.id);
   const link = `${process.env.NEXT_PUBLIC_APP_URL}/p/${prop!.token}`;
   await db.from("outreach_messages").insert({

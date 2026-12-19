@@ -35,7 +35,7 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
   const brand = p.brand ?? {};
   const link = prop ? `${env.appUrl}/p/${prop.token}` : "";
   const channels = channelsFor(b);
-  const base = { business: b.name, hook: brand.hook, link, sender: agency.sender_name, studio: agency.name };
+  const base = { business: b.name, dm: brand?.dm, shortName: brand?.short_name, link, sender: agency.sender_name, studio: agency.name };
   const messages = Object.fromEntries(channels.map((c) => [c.key, c.key === "phone" ? phoneScript(base) : shortMessage({ ...base, channel: c.key })]));
   const shown = (designs ?? []).filter((d) => d.status !== "qa_failed");
   const held = (designs ?? []).filter((d) => d.status === "qa_failed");

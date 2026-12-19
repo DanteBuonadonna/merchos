@@ -24,22 +24,32 @@ function handle(url: string) {
   try { return "@" + new URL(url).pathname.split("/").filter(Boolean)[0]; } catch { return url; }
 }
 
-/**
- * The short version for contact forms and DMs: these can't take attachments, so the
- * proposal link carries the mockups. Written to read like a person, not a mail merge.
- */
-export function shortMessage(o: { business: string; hook?: string; link: string; sender?: string | null; studio: string; channel: Channel["key"] }) {
-  const hi = o.channel === "instagram" || o.channel === "facebook" ? "Hey" : "Hi";
-  const opener = o.hook ? ` ${o.hook.trim().replace(/[.!]?$/, ".")}` : "";
-  return `${hi} ${o.business} team.${opener} We put together a few merch concepts with your branding: tees, hoodies and hats you could sell or give to staff and regulars.
-
-You can see them here, no sign-up: ${o.link}
-
-We handle printing and shipping, and we're happy to change anything. Worth a look?
-
-${o.sender ? `${o.sender}, ` : ""}${o.studio}`;
+/** "Freddy's Lake House Bar And Grill" -> "Freddy's Lake House"; "EARLY AMERICAN TAVERN" -> "Early American Tavern". */
+export function shortName(name: string) {
+  let n = name.trim();
+  if (n === n.toUpperCase()) n = n.toLowerCase().replace(/\b([a-z])/g, (c) => c.toUpperCase()).replace(/'S\b/g, "'s");
+  n = n.replace(/\s+(bar\s*(and|&)\s*grill|bar\s*(and|&)\s*restaurant|tavern\s*(and|&)\s*grill|restaurant\s*(and|&)\s*bar|irish pub|sports bar|outdoor bar|bar|grill|restaurant|llc|inc\.?)$/i, "");
+  return n.trim() || name;
 }
 
-export function phoneScript(o: { business: string; sender?: string | null; studio: string }) {
-  return `Hi, is the owner or manager around? … I'm ${o.sender ?? "calling"} from ${o.studio}. We make custom merch for local spots, and we already mocked up some shirts and hats with the ${o.business} logo. Could I text or email you the link to see them? Takes 30 seconds.`;
+/**
+ * The short message for contact forms and DMs. It is written per business by the AI when the
+ * products are made (brand.dm); this plain version is only for businesses made before that.
+ * Forms and DMs can't take attachments, so the proposal link carries the mockups.
+ */
+export function shortMessage(o: { business: string; dm?: string; shortName?: string; link: string; sender?: string | null; studio: string; channel: Channel["key"] }) {
+  const sign = `${o.sender ? `${o.sender.split(" ")[0]}, ` : ""}${o.studio}`;
+  if (o.dm) return `${o.dm.replace("{{PROPOSAL_LINK}}", o.link).trim()}\n\n${sign}`;
+  const name = o.shortName || shortName(o.business);
+  return `Hey ${name}, I run a small merch studio and mocked up some shirts, hoodies and hats for you guys.
+
+${o.link}
+
+Happy to change anything. Want to see them printed?
+
+${sign}`;
+}
+
+export function phoneScript(o: { business: string; shortName?: string; sender?: string | null; studio: string }) {
+  return `Hi, is the owner or manager around? … I'm ${o.sender?.split(" ")[0] ?? "calling"} from ${o.studio}. We make merch for local spots, and I already mocked up some shirts and hats with the ${o.shortName || shortName(o.business)} logo. Could I text or email you the link to see them? Takes 30 seconds.`;
 }
