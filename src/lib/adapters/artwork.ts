@@ -153,3 +153,63 @@ export async function lightenDarkInks(png: Buffer, hex = "#F4F1EA", threshold = 
   }
   return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
 }
+
+/**
+ * Turns one-ink artwork drawn on white into a clean ink mask: every pixel's opacity comes from how
+ * dark it is, so letter holes and gaps are always empty and edges stay smooth. Returns the mask
+ * (white with alpha) and the artwork's own ink color.
+ */
+export async function inkMask(raw: Buffer) {
+  const { data, info } = await sharp(raw).flatten({ background: "#ffffff" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const n = info.width * info.height;
+  const lum = new Float32Array(n);
+  for (let p = 0; p < n; p++) lum[p] = (0.2126 * data[p * 4] + 0.7152 * data[p * 4 + 1] + 0.0722 * data[p * 4 + 2]) / 255;
+  // Paper = brightest tones, ink = darkest solid tone (10th percentile).
+  const sorted = Float32Array.from(lum).sort();
+  const inkL = sorted[Math.floor(n * 0.1)];
+  const paperL = sorted[Math.floor(n * 0.9)];
+  const span = Math.max(paperL - inkL, 0.15);
+  let r = 0, g = 0, b = 0, k = 0;
+  const out = Buffer.alloc(n * 4);
+  for (let p = 0; p < n; p++) {
+    const a = Math.min(1, Math.max(0, (paperL - 0.04 - lum[p]) / (span - 0.08)));
+    out[p * 4] = out[p * 4 + 1] = out[p * 4 + 2] = 255;
+    out[p * 4 + 3] = Math.round(a * 255);
+    if (a > 0.95) { r += data[p * 4]; g += data[p * 4 + 1]; b += data[p * 4 + 2]; k++; }
+  }
+  const hex = k ? "#" + [r, g, b].map((v) => Math.round(v / k).toString(16).padStart(2, "0")).join("") : "#141414";
+  const mask = await sharp(out, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
+  return { mask, inkColor: hex };
+}
+
+/** Paints an ink mask in one solid color, trimmed and upscaled to print size. */
+export async function paintMask(mask: Buffer, hex: string, printWidth = 3600) {
+  const colored = await recolor(mask, hex);
+  const trimmed = await sharp(colored).trim({ threshold: 1 }).toBuffer();
+  const meta = await sharp(trimmed).metadata();
+  const scale = printWidth / Math.max(meta.width ?? 1, meta.height ?? 1);
+  return sharp(trimmed).resize({ width: Math.round((meta.width ?? 1) * scale), kernel: "lanczos3" }).png().toBuffer();
+}
+
+const relLum = (r: number, g: number, b: number) => {
+  const c = [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+};
+
+/**
+ * Makes sure every ink shows on the garment: any color with too little contrast against the
+ * fabric (WCAG ratio under `minRatio`) is swapped for `swapHex`; colors that already show are kept.
+ */
+export async function ensureContrast(png: Buffer, fabricHex: string, swapHex: string, minRatio = 2.6) {
+  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const [fr, fg, fb] = [1, 3, 5].map((i) => parseInt(fabricHex.slice(i, i + 2), 16));
+  const [sr, sg, sb] = [1, 3, 5].map((i) => parseInt(swapHex.slice(i, i + 2), 16));
+  const fl = relLum(fr, fg, fb);
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 10) continue;
+    const l = relLum(data[i], data[i + 1], data[i + 2]);
+    const ratio = (Math.max(l, fl) + 0.05) / (Math.min(l, fl) + 0.05);
+    if (ratio < minRatio) { data[i] = sr; data[i + 1] = sg; data[i + 2] = sb; }
+  }
+  return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
+}

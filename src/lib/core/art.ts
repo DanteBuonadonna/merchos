@@ -2,7 +2,7 @@ import sharp from "sharp";
 import { admin } from "@/lib/supabase/admin";
 import { llmJson, imageBlock } from "@/lib/adapters/llm";
 import { generateImage, DRAFT_MODELS, BEST_MODELS } from "@/lib/adapters/gemini";
-import { cutOutBackground, isSingleInk, prepareLogo, recolor, lightenDarkInks } from "@/lib/adapters/artwork";
+import { cutOutBackground, prepareLogo, inkMask, paintMask, ensureContrast } from "@/lib/adapters/artwork";
 import { logUsage, PRICES } from "@/lib/usage";
 import type { Agency } from "@/lib/session";
 
@@ -14,6 +14,12 @@ type Briefs = { mark: Brief; feature: Brief };
 
 const FLAT = "Flat screen-print merch artwork only, centered on a plain solid pure-white background. No shirt, no mockup, no frame, no shadows, no gradients, no paper texture, no photo effects. Clean vector-style edges.";
 const LIGHT_INK = "#F4F1EA";
+
+function contrastWithWhite(hex: string) {
+  const c = [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  const l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  return 1.05 / (l + 0.05);
+}
 
 function town(address?: string) {
   const parts = (address ?? "").split(",").map((s) => s.trim());
@@ -125,7 +131,7 @@ export async function makeNextArt(agency: Agency, p: any): Promise<boolean> {
   }
   const briefs = brand.art_briefs as Briefs;
 
-  const { data: existing } = await db.from("assets").select("kind").eq("prospect_id", p.id);
+  const { data: existing } = await db.from("assets").select("kind, storage_path").eq("prospect_id", p.id);
   const have = new Set((existing ?? []).map((a) => a.kind));
   const next = ART_KINDS.find((k) => !have.has(k));
   if (!next) return true;
@@ -135,30 +141,53 @@ export async function makeNextArt(agency: Agency, p: any): Promise<boolean> {
   const warnings: Record<string, string> = { ...(brand.art_warnings ?? {}) };
   let print: Buffer;
 
+  // Every generation gets new file names, so browsers and the CDN never show an older version.
+  const stamp = Date.now();
+  const path = (name: string) => `${agency.id}/${p.id}/${name}-${stamp}.png`;
+
   if (ground === "light") {
     const refs: { data: Buffer; mime: string }[] = [];
     if (base === "mark" && brand.logo_ok) {
       const { data } = await db.storage.from("assets").download(`${agency.id}/${p.id}/logo.png`);
       if (data) refs.push({ data: await sharp(Buffer.from(await data.arrayBuffer())).flatten({ background: "#ffffff" }).png().toBuffer(), mime: "image/png" });
     }
-    const extra = base === "mark" ? "\nInk only: no filled shapes behind the text, nothing white inside the design; letter holes and gaps stay empty." : "";
+    const extra = base === "mark" ? "\nOne solid ink color on white. Ink only: no filled shapes behind the text, no shading, no outlines-within-outlines." : "";
     const { raw, warning } = await makeChecked(agency.id, p.id, `${brief.prompt}\n${FLAT}${extra}`, brief.texts, refs);
     if (warning) warnings[next] = warning;
-    await db.storage.from("assets").upload(`${agency.id}/${p.id}/raw-${next}.png`, raw, { contentType: "image/png", upsert: true });
-    print = await cutOutBackground(raw, 3600, { everywhere: base === "mark" });
+    const rawPath = path(`raw-${next}`);
+    await db.storage.from("assets").upload(rawPath, raw, { contentType: "image/png", upsert: true });
+    brand[`raw_${base}`] = rawPath;
+    if (base === "mark") {
+      // The mark is always a single solid ink, painted by the app: crisp, no fills, never invisible.
+      const { mask, inkColor } = await inkMask(raw);
+      const ink = contrastWithWhite(inkColor) >= 3 ? inkColor : "#141414";
+      brand.mark_ink = ink;
+      print = await paintMask(mask, ink);
+    } else {
+      print = await cutOutBackground(raw, 3600);
+    }
   } else {
-    // Version for dark garments, made in code (no AI cost): one-ink art is recolored whole,
-    // multi-ink art keeps its colors with dark inks swapped for a light ink.
-    const { data: lightPrint } = await db.storage.from("assets").download(`${agency.id}/${p.id}/${base}_light.png`);
-    const light = Buffer.from(await lightPrint!.arrayBuffer());
-    print = (await isSingleInk(light)) ? await recolor(light, LIGHT_INK) : await lightenDarkInks(light, LIGHT_INK);
+    // Dark-garment versions are made in code from the approved art (no AI cost).
+    const rawPath = brand[`raw_${base}`] as string | undefined;
+    if (!rawPath) throw new Error("Missing light artwork; redo artwork");
+    if (base === "mark") {
+      const { data } = await db.storage.from("assets").download(rawPath);
+      const { mask } = await inkMask(Buffer.from(await data!.arrayBuffer()));
+      print = await paintMask(mask, LIGHT_INK);
+    } else {
+      const lightAsset = (existing ?? []).find((a) => a.kind === "feature_light") as { storage_path?: string } | undefined;
+      const { data } = await db.storage.from("assets").download(lightAsset!.storage_path!);
+      // Keep every color that shows on dark fabric; only swap the ones that would disappear.
+      print = await ensureContrast(Buffer.from(await data!.arrayBuffer()), "#1f1f1f", LIGHT_INK);
+    }
   }
 
-  await db.storage.from("assets").upload(`${agency.id}/${p.id}/${next}.png`, print, { contentType: "image/png", upsert: true });
+  const printPath = path(next);
+  await db.storage.from("assets").upload(printPath, print, { contentType: "image/png", upsert: true });
   const meta = await sharp(print).metadata();
   await db.from("assets").insert({
     agency_id: agency.id, prospect_id: p.id, kind: next,
-    storage_path: `${agency.id}/${p.id}/${next}.png`, width: meta.width, height: meta.height,
+    storage_path: printPath, width: meta.width, height: meta.height,
   });
   await save({ art_warnings: warnings });
   return next === ART_KINDS[ART_KINDS.length - 1];

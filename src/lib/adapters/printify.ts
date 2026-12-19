@@ -31,6 +31,9 @@ export class Printify {
   blueprints() {
     return this.call<{ id: number; title: string; brand: string; model: string; images: string[] }[]>("/catalog/blueprints.json");
   }
+  blueprint(blueprintId: number) {
+    return this.call<{ id: number; title: string; description: string }>(`/catalog/blueprints/${blueprintId}.json`);
+  }
   providers(blueprintId: number) {
     return this.call<{ id: number; title: string }[]>(`/catalog/blueprints/${blueprintId}/print_providers.json`);
   }

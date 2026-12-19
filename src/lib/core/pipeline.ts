@@ -191,7 +191,10 @@ async function makeDesigns(agency: Agency, p: any) {
     }
     const titles = variantCache.get(key)!;
     const ids: number[] = t.variant_ids.filter((id: number) => titles.has(id));
-    const darkIds = ids.filter((id) => isDarkColor(colorOf(titles.get(id)!)));
+    // Patch hats print on a light leather/fabric patch whatever the hat color, so they always take the dark-ink art.
+    const bp = await pf.blueprint(t.blueprint_id).catch(() => null);
+    const onPatch = /patch/i.test(`${bp?.title ?? ""} ${t.label}`);
+    const darkIds = onPatch ? [] : ids.filter((id) => isDarkColor(colorOf(titles.get(id)!)));
     const lightIds = ids.filter((id) => !darkIds.includes(id));
 
     // Up to two looks per product: the first chest-mark look and the first feature look the product allows.
