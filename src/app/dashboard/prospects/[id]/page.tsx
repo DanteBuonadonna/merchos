@@ -6,6 +6,8 @@ import { env } from "@/lib/env";
 import { money } from "@/lib/core/quote";
 import EmailEditor from "@/components/EmailEditor";
 import { lookByKey } from "@/lib/catalog";
+import { redoArtwork } from "@/lib/core/reset";
+import { revalidatePath } from "next/cache";
 
 export default async function Prospect({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -28,6 +30,12 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
   async function designAnyway() {
     "use server";
     await admin().from("prospects").update({ stage: "enriched", skip_reason: null, qualified: null, brand: { ...(p.brand ?? {}), force_design: true } }).eq("id", id).eq("agency_id", agency.id);
+  }
+
+  async function redo() {
+    "use server";
+    await redoArtwork(agency.id, [id]);
+    revalidatePath(`/dashboard/prospects/${id}`);
   }
 
   async function doNotContact() {
@@ -66,7 +74,10 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
 
       {!!art?.length && (
         <section className="grid gap-3">
-          <h2 className="text-xl font-extrabold">Artwork</h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-xl font-extrabold">Artwork</h2>
+            <form action={redo}><button className="btn-ghost">Redo artwork</button></form>
+          </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {["mark_light", "feature_light", "mark_dark", "feature_dark"].map((k) => {
               const a = art.find((x) => x.kind === k);

@@ -72,7 +72,7 @@ export async function recolor(png: Buffer, hex: string) {
  * flood-filling from the image edges, so white or black areas inside the design are kept.
  * Then trims and upscales to print size.
  */
-export async function cutOutBackground(input: Buffer, printWidth = 3600) {
+export async function cutOutBackground(input: Buffer, printWidth = 3600, opts: { everywhere?: boolean } = {}) {
   const { data, info } = await sharp(input).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const { width: w, height: h } = info;
   // Background color = average of the four corners.
@@ -86,6 +86,10 @@ export async function cutOutBackground(input: Buffer, printWidth = 3600) {
   const stack: number[] = [];
   for (let x = 0; x < w; x++) { stack.push(x, (h - 1) * w + x); }
   for (let y = 0; y < h; y++) { stack.push(y * w, y * w + w - 1); }
+  // "everywhere": remove background-colored pixels inside the design too (letter holes, badge fills).
+  if (opts.everywhere) {
+    for (let p = 0; p < w * h; p++) if (near(p * 4, 70)) data[p * 4 + 3] = 0;
+  }
   while (stack.length) {
     const p = stack.pop()!;
     if (seen[p]) continue;
@@ -136,10 +140,10 @@ export async function isSingleInk(png: Buffer) {
 }
 
 /**
- * Makes the dark-garment version of approved artwork without AI: dark inks (outlines, black and
- * navy lettering) become a light ink, everything else keeps its color. Free and exact.
+ * Makes the dark-garment version of approved artwork without AI: only near-black ink becomes a
+ * light ink so it shows on dark fabric; every other color stays exactly as approved.
  */
-export async function lightenDarkInks(png: Buffer, hex = "#F4F1EA", threshold = 0.38) {
+export async function lightenDarkInks(png: Buffer, hex = "#F4F1EA", threshold = 0.16) {
   const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   for (let i = 0; i < data.length; i += 4) {

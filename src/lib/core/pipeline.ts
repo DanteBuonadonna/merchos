@@ -167,12 +167,27 @@ async function makeDesigns(agency: Agency, p: any) {
     return up.id;
   };
 
+  // Keep the art inside the print area: shrink it if it's too tall, and move it so it never runs off the top or bottom.
+  const fit = (pl: Placement, area: { width: number; height: number } | undefined, art: { width: number; height: number } | undefined) => {
+    if (!area || !art?.width || !art?.height) return { x: pl.x, y: pl.y, scale: pl.scale };
+    const aspect = art.height / art.width;
+    const maxH = pl.art === "feature" ? 0.9 : 0.42;
+    let scale = pl.scale;
+    let hFrac = (scale * area.width * aspect) / area.height;
+    if (hFrac > maxH) { scale = (maxH * area.height) / (area.width * aspect); hFrac = maxH; }
+    const margin = 0.02;
+    const y = Math.min(Math.max(pl.y, hFrac / 2 + margin), 1 - hFrac / 2 - margin);
+    return { x: pl.x, y, scale };
+  };
+
   const variantCache = new Map<string, Map<number, string>>();
+  const areaCache = new Map<string, Map<number, { position: string; width: number; height: number }[]>>();
   for (const t of list) {
     const key = `${t.blueprint_id}:${t.print_provider_id}`;
     if (!variantCache.has(key)) {
       const vs = await pf.variants(t.blueprint_id, t.print_provider_id);
       variantCache.set(key, new Map(vs.map((v) => [v.id, v.title])));
+      areaCache.set(key, new Map(vs.map((v) => [v.id, v.placeholders ?? []])));
     }
     const titles = variantCache.get(key)!;
     const ids: number[] = t.variant_ids.filter((id: number) => titles.has(id));
@@ -191,7 +206,10 @@ async function makeDesigns(agency: Agency, p: any) {
         if (!group.length) continue;
         const placeholders = [];
         for (const pl of look.placements as Placement[]) {
-          placeholders.push({ position: pl.position, images: [{ id: await printifyId(pl.art, ground), x: pl.x, y: pl.y, scale: pl.scale, angle: 0 }] });
+          const area = areaCache.get(key)!.get(group[0])?.find((a) => a.position === pl.position);
+          const asset = byKind.get(`${pl.art}_${ground}`);
+          const f = fit(pl, area, asset ? { width: asset.width, height: asset.height } : undefined);
+          placeholders.push({ position: pl.position, images: [{ id: await printifyId(pl.art, ground), x: f.x, y: f.y, scale: f.scale, angle: 0 }] });
         }
         printAreas.push({ variant_ids: group, placeholders });
       }

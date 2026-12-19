@@ -26,7 +26,7 @@ async function writeBriefs(agency: Agency, p: { id: string; business: { name: st
     `You are the art director of ${agency.name}, a studio that makes premium merch for local businesses (bars, gyms, cafés, clubs).
 House style: understated and premium, like a good streetwear or heritage brand. Never clip-art, never cheesy.
 You write image-generation prompts for two artworks:
-1. "mark": a small chest or hat mark. One ink color only. Bold simple shapes and lettering that embroider cleanly. Two text lines at most.
+1. "mark": a small chest or hat mark. One ink color only, drawn as ink on nothing: no filled circles, boxes or badges behind the lettering, no white fills anywhere; the garment color shows through every gap. Bold simple shapes and lettering that embroider cleanly. Two text lines at most.
 2. "feature": a back or full-front graphic. Two or three ink colors. A vintage or retro illustration tied to what the business is and where it is, with the name set in strong lettering.
 Rules: use the exact business name as given (fix only obvious ALL-CAPS shouting into a nicer case if it suits the style). Only add the town and state as secondary text. Never invent dates, slogans or facts. Put every word that must appear in the art in double quotes inside the prompt, and list each of them in "texts".`,
     `Business: ${p.business.name}
@@ -34,7 +34,7 @@ Type: ${(p.business.types ?? []).slice(0, 4).join(", ")}
 Town: ${town(p.business.address)}
 Look and personality: ${String(p.brand.vibe ?? "")}
 Customers: ${String(p.brand.audience ?? "")}
-${hasLogo ? "Their real logo will be given to the image model as a reference for the mark: tell it to redraw that logo cleanly as flat one-color artwork rather than invent a new symbol." : "They have no usable logo: design an original mark from their name."}
+Design ORIGINAL artwork in the house style, as a good studio would for a rebrand. Do not copy their existing logo.${hasLogo ? " Their current logo is given to the image model as loose inspiration only (a symbol idea or a color to echo): tell it to create a new, cleaner design rather than reproduce the logo." : ""}
 Write both prompts. Each prompt must describe composition, lettering style, the illustration (for feature) and the exact ink colors.`,
     {
       type: "object",
@@ -141,10 +141,11 @@ export async function makeNextArt(agency: Agency, p: any): Promise<boolean> {
       const { data } = await db.storage.from("assets").download(`${agency.id}/${p.id}/logo.png`);
       if (data) refs.push({ data: await sharp(Buffer.from(await data.arrayBuffer())).flatten({ background: "#ffffff" }).png().toBuffer(), mime: "image/png" });
     }
-    const { raw, warning } = await makeChecked(agency.id, p.id, `${brief.prompt}\n${FLAT}`, brief.texts, refs);
+    const extra = base === "mark" ? "\nInk only: no filled shapes behind the text, nothing white inside the design; letter holes and gaps stay empty." : "";
+    const { raw, warning } = await makeChecked(agency.id, p.id, `${brief.prompt}\n${FLAT}${extra}`, brief.texts, refs);
     if (warning) warnings[next] = warning;
     await db.storage.from("assets").upload(`${agency.id}/${p.id}/raw-${next}.png`, raw, { contentType: "image/png", upsert: true });
-    print = await cutOutBackground(raw);
+    print = await cutOutBackground(raw, 3600, { everywhere: base === "mark" });
   } else {
     // Version for dark garments, made in code (no AI cost): one-ink art is recolored whole,
     // multi-ink art keeps its colors with dark inks swapped for a light ink.

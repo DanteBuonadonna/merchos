@@ -4,6 +4,8 @@ import { requireAgency } from "@/lib/session";
 import { admin } from "@/lib/supabase/admin";
 import { campaignSpend } from "@/lib/usage";
 import RunPanel from "@/components/RunPanel";
+import { redoArtwork } from "@/lib/core/reset";
+import { revalidatePath } from "next/cache";
 
 const STAGE_LABEL: Record<string, string> = {
   found: "Found", enriched: "Site read", analyzed: "Making artwork", art_ready: "Artwork ready", designed: "Designed", drafted: "Ready to send",
@@ -22,6 +24,14 @@ export default async function Campaign({ params }: { params: Promise<{ id: strin
     .eq("campaign_id", id)
     .order("created_at");
   const spend = await campaignSpend(agency.id, id);
+
+  async function redoAll() {
+    "use server";
+    const { agency } = await requireAgency();
+    const { data } = await admin().from("prospects").select("id").eq("campaign_id", id).eq("agency_id", agency.id);
+    await redoArtwork(agency.id, (data ?? []).map((r) => r.id));
+    revalidatePath(`/dashboard/campaigns/${id}`);
+  }
   const active = (ps ?? []).filter((p) => p.stage !== "skipped");
   const skipped = (ps ?? []).filter((p) => p.stage === "skipped");
 
@@ -32,7 +42,10 @@ export default async function Campaign({ params }: { params: Promise<{ id: strin
           <h1 className="text-2xl font-extrabold">{c.name}</h1>
           <p className="text-neutral-500">{c.industry} · {c.location} · rating {c.min_rating}+ · {c.min_reviews} to {c.max_reviews} reviews</p>
         </div>
-        <span className="pill">Spent ${spend.toFixed(2)} of ${Number(c.spend_cap_usd).toFixed(0)} cap</span>
+        <div className="flex items-center gap-2">
+          <form action={redoAll}><button className="btn-ghost">Redo all artwork</button></form>
+          <span className="pill">Spent ${spend.toFixed(2)} of ${Number(c.spend_cap_usd).toFixed(0)} cap</span>
+        </div>
       </div>
       <RunPanel campaignId={id} prospectIds={active.filter((p) => !["drafted", "sent", "replied", "accepted", "paid"].includes(p.stage)).map((p) => p.id)} hasProspects={!!ps?.length} />
       <div className="card overflow-x-auto p-0">
