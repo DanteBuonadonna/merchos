@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import opentype from "opentype.js";
+import * as opentype from "opentype.js";
 import { readFileSync } from "fs";
 import path from "path";
 
