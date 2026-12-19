@@ -66,3 +66,71 @@ export async function recolor(png: Buffer, hex: string) {
   for (let i = 0; i < data.length; i += 4) { data[i] = r; data[i + 1] = g; data[i + 2] = b; }
   return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
 }
+
+/**
+ * Removes a flat background (white for light-garment art, black for dark-garment art) by
+ * flood-filling from the image edges, so white or black areas inside the design are kept.
+ * Then trims and upscales to print size.
+ */
+export async function cutOutBackground(input: Buffer, printWidth = 3600) {
+  const { data, info } = await sharp(input).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width: w, height: h } = info;
+  // Background color = average of the four corners.
+  const corner = (x: number, y: number) => { const i = (y * w + x) * 4; return [data[i], data[i + 1], data[i + 2]]; };
+  const cs = [corner(0, 0), corner(w - 1, 0), corner(0, h - 1), corner(w - 1, h - 1)];
+  const bg = [0, 1, 2].map((k) => cs.reduce((s, c) => s + c[k], 0) / 4);
+  const near = (i: number, tol: number) =>
+    Math.abs(data[i] - bg[0]) + Math.abs(data[i + 1] - bg[1]) + Math.abs(data[i + 2] - bg[2]) < tol;
+
+  const seen = new Uint8Array(w * h);
+  const stack: number[] = [];
+  for (let x = 0; x < w; x++) { stack.push(x, (h - 1) * w + x); }
+  for (let y = 0; y < h; y++) { stack.push(y * w, y * w + w - 1); }
+  while (stack.length) {
+    const p = stack.pop()!;
+    if (seen[p]) continue;
+    seen[p] = 1;
+    const i = p * 4;
+    if (!near(i, 60)) continue;
+    data[i + 3] = 0;
+    const x = p % w, y = (p - x) / w;
+    if (x > 0) stack.push(p - 1);
+    if (x < w - 1) stack.push(p + 1);
+    if (y > 0) stack.push(p - w);
+    if (y < h - 1) stack.push(p + w);
+  }
+  // Soften the edge: pixels next to removed background that are close to it become semi-transparent.
+  for (let p = 0; p < w * h; p++) {
+    const i = p * 4;
+    if (data[i + 3] === 0) continue;
+    const x = p % w;
+    const nb = [p - 1, p + 1, p - w, p + w].filter((q) => q >= 0 && q < w * h && Math.abs((q % w) - x) <= 1);
+    if (nb.some((q) => data[q * 4 + 3] === 0) && near(i, 140)) data[i + 3] = 110;
+  }
+  const png = await sharp(data, { raw: { width: w, height: h, channels: 4 } })
+    .png()
+    .toBuffer();
+  const trimmed = await sharp(png).trim({ threshold: 1 }).toBuffer();
+  const meta = await sharp(trimmed).metadata();
+  const scale = printWidth / Math.max(meta.width ?? 1, meta.height ?? 1);
+  return sharp(trimmed)
+    .resize({ width: Math.round((meta.width ?? 1) * scale), height: Math.round((meta.height ?? 1) * scale), kernel: "lanczos3" })
+    .png()
+    .toBuffer();
+}
+
+/** True when nearly all visible pixels are one ink color (safe to recolor for dark garments). */
+export async function isSingleInk(png: Buffer) {
+  const { data } = await sharp(png).resize({ width: 300, withoutEnlargement: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const buckets = new Map<string, number>();
+  let total = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 200) continue;
+    total++;
+    const key = [data[i], data[i + 1], data[i + 2]].map((v) => v >> 5).join(",");
+    buckets.set(key, (buckets.get(key) ?? 0) + 1);
+  }
+  if (!total) return false;
+  const top = Math.max(...buckets.values());
+  return top / total > 0.85;
+}

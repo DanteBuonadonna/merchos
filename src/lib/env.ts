@@ -12,6 +12,8 @@ export const env = {
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
   anthropicKey: process.env.ANTHROPIC_API_KEY ?? "",
   llmModel: process.env.LLM_MODEL ?? "claude-haiku-5-5",
+  geminiKey: process.env.GEMINI_API_KEY ?? "",
+  imageModel: process.env.IMAGE_MODEL ?? "gemini-nano-banana-3",
   stripeSecret: process.env.STRIPE_SECRET_KEY ?? "",
   stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? "",
   encryptionKey: process.env.ENCRYPTION_KEY ?? "",

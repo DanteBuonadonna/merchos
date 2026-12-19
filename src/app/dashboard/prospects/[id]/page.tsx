@@ -13,11 +13,15 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
   const db = admin();
   const { data: p } = await db.from("prospects").select("*, business:businesses(*)").eq("id", id).eq("agency_id", agency.id).single();
   if (!p) notFound();
-  const [{ data: designs }, { data: prop }, { data: msg }] = await Promise.all([
+  const [{ data: designs }, { data: prop }, { data: msg }, { data: art }] = await Promise.all([
     db.from("designs").select("*, template:product_templates(label)").eq("prospect_id", id).order("created_at"),
     db.from("proposals").select("*").eq("prospect_id", id).maybeSingle(),
     db.from("outreach_messages").select("*").eq("prospect_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    db.from("assets").select("kind, storage_path").eq("prospect_id", id).in("kind", ["mark_light", "feature_light", "mark_dark", "feature_dark"]),
   ]);
+  const artUrl = (path: string) => `${env.supabaseUrl}/storage/v1/object/public/assets/${path}`;
+  const ART_LABEL: Record<string, string> = { mark_light: "Chest mark", feature_light: "Feature graphic", mark_dark: "Chest mark, dark garments", feature_dark: "Feature graphic, dark garments" };
+  const warnings: Record<string, string> = p.brand?.art_warnings ?? {};
   const b = p.business;
   const brand = p.brand ?? {};
 
@@ -44,6 +48,26 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
         {p.skip_reason && <p className="text-sm text-amber-700">Skipped: {p.skip_reason}</p>}
         {p.error && <p className="text-sm text-red-600">Last error: {p.error}</p>}
       </div>
+
+      {!!art?.length && (
+        <section className="grid gap-3">
+          <h2 className="text-xl font-extrabold">Artwork</h2>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {["mark_light", "feature_light", "mark_dark", "feature_dark"].map((k) => {
+              const a = art.find((x) => x.kind === k);
+              if (!a) return null;
+              return (
+                <figure key={k} className="card p-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={artUrl(a.storage_path)} alt={ART_LABEL[k]} className={`aspect-square w-full rounded-xl object-contain p-3 ${k.endsWith("dark") ? "bg-neutral-900" : "bg-neutral-100"}`} />
+                  <figcaption className="mt-2 text-sm font-semibold">{ART_LABEL[k]}</figcaption>
+                  {warnings[k] && <p className="mt-1 text-xs text-amber-700">Proofreader flagged: {warnings[k]}</p>}
+                </figure>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {!!designs?.length && (
         <section className="grid gap-3">

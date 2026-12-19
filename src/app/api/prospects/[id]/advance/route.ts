@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAgency } from "@/lib/session";
 import { advance } from "@/lib/core/pipeline";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 export async function POST(_: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

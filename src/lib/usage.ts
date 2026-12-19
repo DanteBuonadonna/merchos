@@ -4,7 +4,7 @@ import { admin } from "@/lib/supabase/admin";
 export const PRICES = {
   places_text_search: 0.035, // Text Search Enterprise, per call
   llm_call: 0.004,           // small model, ~3k tokens in / 600 out
-  image_generation: 0.04,
+  image_generation: 0.08,  // Gemini image model, per image (estimate)
 };
 
 export async function logUsage(agencyId: string, provider: string, operation: string, costUsd: number, prospectId?: string, units = 1) {

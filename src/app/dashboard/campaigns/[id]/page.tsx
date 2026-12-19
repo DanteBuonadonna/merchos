@@ -6,7 +6,7 @@ import { campaignSpend } from "@/lib/usage";
 import RunPanel from "@/components/RunPanel";
 
 const STAGE_LABEL: Record<string, string> = {
-  found: "Found", enriched: "Site read", analyzed: "Brand analyzed", designed: "Designed", drafted: "Ready to send",
+  found: "Found", enriched: "Site read", analyzed: "Making artwork", art_ready: "Artwork ready", designed: "Designed", drafted: "Ready to send",
   sent: "Sent", replied: "Replied", accepted: "Accepted", paid: "Paid", skipped: "Skipped", lost: "Lost",
 };
 

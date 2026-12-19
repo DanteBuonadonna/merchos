@@ -3,12 +3,12 @@ import { admin } from "@/lib/supabase/admin";
 import { crawlSite } from "@/lib/adapters/crawler";
 import { llmJson } from "@/lib/adapters/llm";
 import { Printify } from "@/lib/adapters/printify";
-import { prepareLogo, wordmarkPng, recolor } from "@/lib/adapters/artwork";
 import { readSecret } from "@/lib/crypto";
 import { logUsage, PRICES, campaignSpend } from "@/lib/usage";
 import { unitPrice, tiersFor } from "@/lib/core/quote";
 import type { Agency } from "@/lib/session";
 import { lookByKey, isDarkColor, colorOf, type Look, type Placement } from "@/lib/catalog";
+import { makeNextArt } from "@/lib/core/art";
 
 export type Brand = {
   fit: boolean;
@@ -96,6 +96,12 @@ hook (one specific, true and flattering detail from the website text to open an 
       }
 
       case "analyzed": {
+        const done = await makeNextArt(agency, p);
+        if (done) await db.from("prospects").update({ stage: "art_ready", error: null }).eq("id", prospectId);
+        return done ? "art_ready" : "making art";
+      }
+
+      case "art_ready": {
         await makeDesigns(agency, p);
         await db.from("prospects").update({ stage: "designed" }).eq("id", prospectId);
         return "designed";
@@ -116,15 +122,6 @@ hook (one specific, true and flattering detail from the website text to open an 
   }
 }
 
-async function fetchBuffer(url: string) {
-  try {
-    const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 MerchOSBot" } });
-    if (!res.ok) return null;
-    return Buffer.from(await res.arrayBuffer());
-  } catch {
-    return null;
-  }
-}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function makeDesigns(agency: Agency, p: any) {
@@ -132,55 +129,36 @@ async function makeDesigns(agency: Agency, p: any) {
   const token = await readSecret(agency.id, "printify_token");
   if (!token || !agency.printify_shop_id) throw new Error("Connect Printify in Settings first");
   const pf = new Printify(token);
-  const brand = p.brand ?? {};
-
-  // 1. The real logo if one prints cleanly, otherwise a clean wordmark of the name.
-  let logo: { png: Buffer; width: number; height: number } | null = null;
-  for (const url of (brand.logo_candidates ?? []).slice(0, 4)) {
-    const buf = await fetchBuffer(url);
-    if (!buf) continue;
-    try { logo = await prepareLogo(buf); } catch { logo = null; }
-    if (logo) break;
-  }
-  const usesLogo = !!logo;
 
   const { data: templates } = await db
     .from("product_templates")
     .select("*")
     .eq("agency_id", agency.id)
+    .eq("active", true)
     .in("id", p.campaign.template_ids?.length ? p.campaign.template_ids : ["00000000-0000-0000-0000-000000000000"]);
   const list = templates?.length ? templates : (await db.from("product_templates").select("*").eq("agency_id", agency.id).eq("active", true).limit(3)).data ?? [];
-  if (!list.length) throw new Error("Add at least one product template in Settings");
+  if (!list.length) throw new Error("Add at least one product in Settings");
 
   const margin = Number(p.campaign.margin ?? agency.default_margin);
-  const wide = logo ? logo.width / logo.height >= 1.8 : true; // a wordmark of the name is always wide
   await db.from("designs").delete().eq("prospect_id", p.id); // a retried step starts clean
 
-  // 2. Two versions of the art: light ink for dark garments, dark ink for light ones.
-  const inks: Record<"light" | "dark", { assetId: string; printifyId: string } | undefined> = { light: undefined, dark: undefined };
-  const art = async (ink: "light" | "dark") => {
-    if (inks[ink]) return inks[ink]!;
-    const hex = ink === "light" ? "#F4F1EA" : "#141414";
-    let png: Buffer;
-    if (logo) {
-      // Recolor single-color logos; multicolor logos keep their real colors.
-      png = brand.logo_is_single_color ? await recolor(logo.png, hex) : logo.png;
-    } else {
-      png = await wordmarkPng(p.business.name, hex);
-    }
-    const path = `${agency.id}/${p.id}/${usesLogo ? "logo" : "wordmark"}-${ink}.png`;
-    await db.storage.from("assets").upload(path, png, { contentType: "image/png", upsert: true });
-    const up = await pf.uploadImage(`${p.business.name}-${ink}.png`.replace(/[^\w.-]+/g, "-"), png.toString("base64"));
-    const { data: asset } = await db.from("assets").insert({
-      agency_id: agency.id, prospect_id: p.id, kind: usesLogo ? "logo" : "wordmark", storage_path: path, printify_image_id: up.id,
-    }).select("id").single();
-    inks[ink] = { assetId: asset!.id, printifyId: up.id };
-    return inks[ink]!;
+  // Artwork made in the art step, uploaded to Printify on first use.
+  const { data: assets } = await db.from("assets").select("*").eq("prospect_id", p.id);
+  const byKind = new Map((assets ?? []).map((a) => [a.kind as string, a]));
+  const printifyId = async (art: "mark" | "feature", ground: "light" | "dark") => {
+    const a = byKind.get(`${art}_${ground}`);
+    if (!a) throw new Error(`Missing ${art} artwork; rerun the art step`);
+    if (a.printify_image_id) return a.printify_image_id as string;
+    const { data } = await db.storage.from("assets").download(a.storage_path);
+    const buf = Buffer.from(await data!.arrayBuffer());
+    const up = await pf.uploadImage(`${p.business.name}-${art}-${ground}.png`.replace(/[^\w.-]+/g, "-"), buf.toString("base64"));
+    a.printify_image_id = up.id;
+    await db.from("assets").update({ printify_image_id: up.id }).eq("id", a.id);
+    return up.id;
   };
 
   const variantCache = new Map<string, Map<number, string>>();
   for (const t of list) {
-    // Which garment colors are dark, from Printify's variant names ("Black / L").
     const key = `${t.blueprint_id}:${t.print_provider_id}`;
     if (!variantCache.has(key)) {
       const vs = await pf.variants(t.blueprint_id, t.print_provider_id);
@@ -191,22 +169,21 @@ async function makeDesigns(agency: Agency, p: any) {
     const darkIds = ids.filter((id) => isDarkColor(colorOf(titles.get(id)!)));
     const lightIds = ids.filter((id) => !darkIds.includes(id));
 
-    // 3. Pick up to two looks that suit this logo: chest always works; big prints need a wide mark.
-    const looks = (t.looks?.length ? t.looks : ["left_chest"])
-      .map((k: string) => lookByKey(k))
-      .filter((l: Look | undefined): l is Look => !!l && (!l.wideLogoOnly || wide))
-      .sort((a: Look, b: Look) => (wide ? 0 : a.placements.length - b.placements.length))
-      .slice(0, 2);
+    // Up to two looks per product: the first chest-mark look and the first feature look the product allows.
+    const allowed = (t.looks?.length ? t.looks : ["left_chest"]).map((k: string) => lookByKey(k)).filter(Boolean) as Look[];
+    const firstMark = allowed.find((l) => l.placements.every((pl) => pl.art === "mark"));
+    const firstFeature = allowed.find((l) => l.placements.some((pl) => pl.art === "feature"));
+    const looks = [firstMark, firstFeature].filter(Boolean) as Look[];
 
-    for (const look of looks as Look[]) {
+    for (const look of looks) {
       const printAreas = [];
-      for (const [group, ink] of [[darkIds, "light"], [lightIds, "dark"]] as const) {
+      for (const [group, ground] of [[darkIds, "dark"], [lightIds, "light"]] as const) {
         if (!group.length) continue;
-        const a = await art(ink);
-        printAreas.push({
-          variant_ids: group,
-          placeholders: look.placements.map((pl: Placement) => ({ position: pl.position, images: [{ id: a.printifyId, x: pl.x, y: pl.y, scale: pl.scale, angle: 0 }] })),
-        });
+        const placeholders = [];
+        for (const pl of look.placements as Placement[]) {
+          placeholders.push({ position: pl.position, images: [{ id: await printifyId(pl.art, ground), x: pl.x, y: pl.y, scale: pl.scale, angle: 0 }] });
+        }
+        printAreas.push({ variant_ids: group, placeholders });
       }
       if (!printAreas.length) continue;
       const product = await pf.createProduct(agency.printify_shop_id, {
@@ -221,19 +198,23 @@ async function makeDesigns(agency: Agency, p: any) {
       const full = product.images?.length ? product : await pf.product(agency.printify_shop_id, product.id);
       const enabled = full.variants.filter((v) => v.is_enabled);
       const cost = Math.min(...enabled.map((v) => v.cost)) / 100;
-      // Lead with a dark-garment mockup when there is one, then other angles.
+      // Lead with a dark-garment mockup, then other angles (back view for back prints).
       const firstDark = darkIds[0];
+      const wantsBack = look.placements.some((pl) => pl.position === "back");
       const mockups = [...full.images]
-        .sort((a, b) => Number(b.variant_ids.includes(firstDark)) - Number(a.variant_ids.includes(firstDark)) || Number(b.is_default) - Number(a.is_default))
+        .sort((a, b) =>
+          Number(b.variant_ids.includes(firstDark)) - Number(a.variant_ids.includes(firstDark)) ||
+          (wantsBack ? Number(b.position === "back") - Number(a.position === "back") : 0) ||
+          Number(b.is_default) - Number(a.is_default))
         .slice(0, 4).map((i) => i.src);
 
       await db.from("designs").insert({
         agency_id: agency.id, prospect_id: p.id, template_id: t.id, look: look.key,
-        asset_id: (inks.light ?? inks.dark)!.assetId,
+        asset_id: byKind.get(`${look.placements[0].art}_light`)?.id ?? null,
         printify_product_id: full.id, mockup_urls: mockups,
         variants: enabled.map((v) => ({ id: v.id, title: v.title, cost_cents: v.cost })),
         unit_cost: cost, unit_price: unitPrice(cost, Number(agency.shipping_per_unit), margin),
-        uses_their_logo: usesLogo,
+        uses_their_logo: !!p.brand?.logo_ok,
       });
     }
   }

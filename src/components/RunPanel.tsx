@@ -22,11 +22,11 @@ export default function RunPanel({ campaignId, prospectIds, hasProspects }: { ca
   const run = async () => {
     setBusy(true);
     for (const [i, id] of prospectIds.entries()) {
-      for (let step = 0; step < 5; step++) {
+      for (let step = 0; step < 16; step++) {
         const r = await fetch(`/api/prospects/${id}/advance`, { method: "POST" });
         const j = await r.json();
         if (!r.ok) { say(`#${i + 1}: ${j.error}`); if (/cap|Settings/.test(j.error)) { setBusy(false); router.refresh(); return; } break; }
-        say(`#${i + 1} of ${prospectIds.length}: ${j.stage}`);
+        say(`#${i + 1} of ${prospectIds.length}: ${j.stage === "making art" ? "designing artwork…" : j.stage}`);
         if (["drafted", "skipped"].includes(j.stage)) break;
       }
       router.refresh();

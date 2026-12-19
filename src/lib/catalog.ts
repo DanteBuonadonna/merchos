@@ -1,21 +1,22 @@
 // Shared product knowledge: placement looks, garment color shades, recommended blanks.
 
-export type Placement = { position: string; x: number; y: number; scale: number };
-export type Look = { key: string; label: string; placements: Placement[]; wideLogoOnly?: boolean; hats?: boolean };
+export type Placement = { position: string; x: number; y: number; scale: number; art: "mark" | "feature" };
+export type Look = { key: string; label: string; placements: Placement[]; hats?: boolean };
 
-// x/y are the logo's center inside Printify's print area (0..1); scale is its share of the area's width.
+// x/y are the art's center inside Printify's print area (0..1); scale is its share of the area's width.
 // Left chest is on the wearer's left, so it sits on the right of the front print area.
+// "mark" = the small one-ink chest/hat artwork; "feature" = the big illustrated graphic.
 export const LOOKS: Look[] = [
-  { key: "left_chest", label: "Left chest", placements: [{ position: "front", x: 0.72, y: 0.2, scale: 0.24 }] },
-  { key: "center_chest", label: "Center chest", placements: [{ position: "front", x: 0.5, y: 0.22, scale: 0.4 }] },
-  { key: "full_front", label: "Full front", placements: [{ position: "front", x: 0.5, y: 0.38, scale: 0.8 }], wideLogoOnly: true },
-  { key: "big_back", label: "Big back", placements: [{ position: "back", x: 0.5, y: 0.32, scale: 0.8 }] },
+  { key: "left_chest", label: "Left chest", placements: [{ position: "front", x: 0.72, y: 0.2, scale: 0.24, art: "mark" }] },
+  { key: "center_chest", label: "Center chest", placements: [{ position: "front", x: 0.5, y: 0.22, scale: 0.36, art: "mark" }] },
+  { key: "full_front", label: "Full front", placements: [{ position: "front", x: 0.5, y: 0.4, scale: 0.8, art: "feature" }] },
+  { key: "big_back", label: "Big back", placements: [{ position: "back", x: 0.5, y: 0.36, scale: 0.8, art: "feature" }] },
   { key: "chest_and_back", label: "Left chest + big back", placements: [
-    { position: "front", x: 0.72, y: 0.2, scale: 0.24 },
-    { position: "back", x: 0.5, y: 0.32, scale: 0.8 },
+    { position: "front", x: 0.72, y: 0.2, scale: 0.24, art: "mark" },
+    { position: "back", x: 0.5, y: 0.36, scale: 0.8, art: "feature" },
   ] },
-  { key: "upper_back", label: "Upper back (under collar)", placements: [{ position: "back", x: 0.5, y: 0.1, scale: 0.35 }] },
-  { key: "hat_front", label: "Hat front", placements: [{ position: "front", x: 0.5, y: 0.5, scale: 0.8 }], hats: true },
+  { key: "upper_back", label: "Upper back (under collar)", placements: [{ position: "back", x: 0.5, y: 0.12, scale: 0.3, art: "mark" }] },
+  { key: "hat_front", label: "Hat front", placements: [{ position: "front", x: 0.5, y: 0.5, scale: 0.75, art: "mark" }], hats: true },
 ];
 
 export const lookByKey = (k: string) => LOOKS.find((l) => l.key === k);
