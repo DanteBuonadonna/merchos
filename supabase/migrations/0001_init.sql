@@ -189,7 +189,7 @@ create table usage_events (
 );
 
 -- Row-level security: a signed-in user sees only rows of agencies they belong to.
-create or replace function my_agencies() returns setof uuid language sql stable security definer as
+create or replace function public.my_agencies() returns setof uuid language sql stable security definer set search_path = public as
 $$ select agency_id from agency_members where user_id = auth.uid() $$;
 
 do $$ declare t text; begin
