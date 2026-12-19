@@ -69,8 +69,8 @@ export async function renderPdf({ p, assets, designs, token }: Loaded, art: (pat
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   // Embedded one at a time: the font decoder isn't safe to run in parallel.
-  const head = await doc.embedFont(await font("archivo-800.ttf"), { subset: true });
-  const body = await doc.embedFont(await font("archivo-400.ttf"), { subset: true });
+  const head = await doc.embedFont(await font("display-800.ttf"), { subset: true });
+  const body = await doc.embedFont(await font("body-400.ttf"), { subset: true });
   const W = 792, H = 612, M = 44;
   const studio = p.agency.name as string;
   const link = token ? proposalUrl(p.agency, token) : "";
@@ -98,12 +98,12 @@ export async function renderPdf({ p, assets, designs, token }: Loaded, art: (pat
   }
   cover.drawText("Merch concepts", { x: M, y: H - 120, size: 9, font: body, color: SIGNAL });
   const words = String(p.business.name).split(" ");
-  let line = "", y = H - 170;
+  let line = "", y = H - 196;
   for (const w of words) {
     const next = line ? `${line} ${w}` : w;
-    if (head.widthOfTextAtSize(next, 44) > 330 && line) { cover.drawText(line, { x: M, y, size: 44, font: head, color: INK }); y -= 48; line = w; } else line = next;
+    if (head.widthOfTextAtSize(next, 64) > 330 && line) { cover.drawText(line, { x: M, y, size: 64, font: head, color: INK }); y -= 60; line = w; } else line = next;
   }
-  cover.drawText(line, { x: M, y, size: 44, font: head, color: INK });
+  cover.drawText(line, { x: M, y, size: 64, font: head, color: INK });
   cover.drawText(`${designs.length} ${designs.length === 1 ? "product" : "products"}, prepared by ${studio}`, { x: M, y: M + 18, size: 10, font: body, color: MUTED });
   const feature = assets.find((a) => a.kind === "feature_light") ?? assets[0];
   const fBuf = feature ? await art(feature.storage_path) : null;

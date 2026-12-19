@@ -150,14 +150,20 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     return d ? [{ id: t.id as string, label: t.label as string, cost: Number(d.unit_cost), overrides: (t.price_overrides ?? {}) as Record<string, number> }] : [];
   });
 
+  const sections = [["studio", "Studio"], ["printify", "Printify"], ["products", "Products"], ["pricing", "Pricing"], ["payments", "Getting paid"], ["brand", "Brand and studio page"], ["domain", "Your domain"]];
   return (
-    <div className="grid gap-8">
-      <header className="grid gap-2">
-        <h1 className="h-page">Settings</h1>
-        <p className="hint">Your studio details, Printify, and the products you offer.</p>
-      </header>
+    <div className="grid items-start gap-8 lg:grid-cols-[200px_1fr]">
+      <nav aria-label="Settings sections" className="top-8 grid gap-0.5 lg:sticky">
+        <h1 className="h-page mb-4">Settings</h1>
+        <div className="flex gap-1 overflow-x-auto lg:grid lg:gap-0.5">
+          {sections.map(([id, label]) => (
+            <a key={id} href={`#${id}`} className="whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-ink-2 hover:bg-white hover:text-ink">{label}</a>
+          ))}
+        </div>
+      </nav>
+      <div className="grid min-w-0 gap-8">
 
-      <form id="studio" action={saveAgency} className="panel grid scroll-mt-6 gap-5 p-5">
+      <form id="studio" action={saveAgency} className="order-1 panel grid scroll-mt-6 gap-5 p-5">
         <h2 className="h-section">Studio</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="label">Studio name<input name="name" defaultValue={agency.name} className="input" /></label>
@@ -173,7 +179,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         </div>
       </form>
 
-      <form id="pricing" action={savePricing} className="panel grid scroll-mt-6 gap-5 p-5">
+      <form id="pricing" action={savePricing} className="order-4 panel grid scroll-mt-6 gap-5 p-5">
         <div className="grid gap-1">
           <h2 className="h-section">Pricing</h2>
           <p className="hint">Printify charges about the same per piece at any quantity, so bigger orders get a lower price by taking a smaller margin. The first row is your minimum order.</p>
@@ -222,7 +228,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <SubmitButton className="btn-primary justify-self-start" pending="Saving" done="Saved. New prices show on every open proposal">Save pricing</SubmitButton>
       </form>
 
-      <section id="payments" className="panel grid scroll-mt-6 gap-4 p-5">
+      <section id="payments" className="order-5 panel grid scroll-mt-6 gap-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="h-section">Getting paid</h2>
           <span className="inline-flex items-center gap-2 text-sm text-ink-2"><span className={`size-2 rounded-full ${agency.stripe_charges_enabled ? "bg-ok" : "bg-warn"}`} />{agency.stripe_charges_enabled ? "Stripe connected" : agency.stripe_account_id ? "Finish Stripe sign-up" : "Not connected"}</span>
@@ -236,7 +242,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         )}
       </section>
 
-      <section id="brand" className="panel grid scroll-mt-6 gap-5 p-5">
+      <section id="brand" className="order-6 panel grid scroll-mt-6 gap-5 p-5">
         <div className="grid gap-1">
           <h2 className="h-section">Your brand and studio page</h2>
           <p className="hint">Your logo goes on proposal pages, lookbooks and emails. The studio page is a one-page site that shows what you make and the work you choose.</p>
@@ -263,7 +269,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         </form>
       </section>
 
-      <section id="domain" className="panel grid scroll-mt-6 gap-4 p-5">
+      <section id="domain" className="order-7 panel grid scroll-mt-6 gap-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="h-section">Your own domain <span className="font-normal text-ink-3">(optional)</span></h2>
           {agency.custom_domain && <span className="inline-flex items-center gap-2 text-sm text-ink-2"><span className={`size-2 rounded-full ${agency.domain_verified ? "bg-ok" : "bg-warn"}`} />{agency.domain_verified ? "Live" : "Waiting for DNS"}</span>}
@@ -300,7 +306,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         )}
       </section>
 
-      <form id="printify" action={connectPrintify} className="panel grid scroll-mt-6 gap-5 p-5">
+      <form id="printify" action={connectPrintify} className="order-2 panel grid scroll-mt-6 gap-5 p-5">
         <div className="flex items-center justify-between gap-3">
           <h2 className="h-section">Printify</h2>
           <span className="inline-flex items-center gap-2 text-sm text-ink-2"><span className={`size-2 rounded-full ${token && agency.printify_shop_id ? "bg-ok" : "bg-warn"}`} />{token ? (agency.printify_shop_id ? "Connected" : "Pick a shop") : "Not connected"}</span>
@@ -321,7 +327,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <SubmitButton className="btn-ghost justify-self-start" pending="Saving" done="Saved">Save Printify</SubmitButton>
       </form>
 
-      <section id="products" className="panel grid scroll-mt-6 gap-5 p-5">
+      <section id="products" className="order-3 panel grid scroll-mt-6 gap-5 p-5">
         <div className="grid gap-1">
           <h2 className="h-section">Products you offer</h2>
           <p className="hint">Each product is a Printify blank, its colors and the placements you allow. Every business gets its artwork on each one.</p>
@@ -342,6 +348,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         )}
         {token ? <TemplateBuilder /> : <p className="text-sm text-warn">Connect Printify to add products.</p>}
       </section>
+      </div>
     </div>
   );
 }

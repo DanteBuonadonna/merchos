@@ -3,7 +3,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const ITEMS = [
-  { href: "/dashboard", label: "Campaigns", match: (p: string) => p === "/dashboard" || p.startsWith("/dashboard/campaigns") || p.startsWith("/dashboard/prospects") },
+  { href: "/dashboard", label: "Home", match: (p: string) => p === "/dashboard" || p.startsWith("/dashboard/welcome") },
+  { href: "/dashboard/campaigns", label: "Campaigns", match: (p: string) => p.startsWith("/dashboard/campaigns") || p.startsWith("/dashboard/prospects") },
   { href: "/dashboard/outreach", label: "Outreach", match: (p: string) => p.startsWith("/dashboard/outreach") },
   { href: "/dashboard/orders", label: "Orders", match: (p: string) => p.startsWith("/dashboard/orders") },
   { href: "/dashboard/billing", label: "Credits", match: (p: string) => p.startsWith("/dashboard/billing") },

@@ -41,7 +41,7 @@ export default async function Campaign({ params }: { params: Promise<{ id: strin
   return (
     <div className="grid gap-6">
       <header className="grid gap-3">
-        <Link href="/dashboard" className="text-sm text-ink-2 hover:text-ink">Campaigns</Link>
+        <Link href="/dashboard/campaigns" className="text-sm text-ink-2 hover:text-ink">Campaigns</Link>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="grid gap-2">
             <h1 className="h-page">{c.name}</h1>

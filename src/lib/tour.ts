@@ -3,7 +3,8 @@ export type TourStop = { href: string; title: string; body: string };
 
 export function tourStops(ex: { campaignId?: string; prospectId?: string }): TourStop[] {
   const stops: (TourStop | null)[] = [
-    { href: "/dashboard", title: "Campaigns", body: "A campaign is one kind of business in one area, like bars in Ocean City. The bar at the top shows where every business is: queued, in production, ready to contact, contacted, won." },
+    { href: "/dashboard", title: "Home", body: "Your day at a glance: what's in the pipeline, what to do next, who opened their proposal, and money in." },
+    { href: "/dashboard/campaigns", title: "Campaigns", body: "A campaign is one kind of business in one area, like bars in Ocean City. The bar at the top shows where every business is: queued, in production, ready to contact, contacted, won." },
     { href: "/dashboard/campaigns/new", title: "Starting a campaign", body: "Pick the type of business and the area, how many to find (up to 50 at a time), the rating filters and which products to make. Chains and businesses you can't reach are skipped for free." },
     ex.campaignId ? { href: `/dashboard/campaigns/${ex.campaignId}`, title: "Running it", body: "Find businesses, then Design now, or Design overnight at half price. Every business gets two original artworks, real product mockups, a proposal page and a message. Each designed business uses 1 credit." } : null,
     ex.prospectId ? { href: `/dashboard/prospects/${ex.prospectId}`, title: "One business", body: "Its artwork, products and prices, and every way to reach them. If they want changes, they send them from their proposal page and they show up here: describe the change, attach their logo, compare, then rebuild. Download the lookbook PDF to bring in person." } : null,

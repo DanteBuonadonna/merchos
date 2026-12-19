@@ -68,7 +68,7 @@ export default async function Outreach() {
         <div className="panel grid justify-items-start gap-3 p-8">
           <h2 className="h-section">Nothing waiting</h2>
           <p className="hint">Businesses appear here when their products and messages are ready. Run a campaign batch to fill the queue.</p>
-          <Link href="/dashboard" className="btn-ghost btn-sm">Go to campaigns</Link>
+          <Link href="/dashboard/campaigns" className="btn-ghost btn-sm">Go to campaigns</Link>
         </div>
       )}
 

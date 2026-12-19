@@ -1,9 +1,12 @@
 @import "tailwindcss";
-@import "@fontsource-variable/archivo/standard.css";
+@import "@fontsource-variable/big-shoulders-display";
+@import "@fontsource-variable/schibsted-grotesk";
 
 /*
   MerchOS design tokens. A print shop run by software: press-steel grey, graphite ink,
   one process-cyan accent; status colors are used for status only.
+  Type: Big Shoulders Display (condensed, industrial signage) for headings and figures;
+  Schibsted Grotesk for everything you read.
 */
 @theme {
   --color-steel: #eceef1;
@@ -18,18 +21,22 @@
   --color-ok: #1d8a4e;
   --color-warn: #b86e00;
   --color-bad: #c9372c;
-  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Schibsted Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Big Shoulders Display Variable", "Schibsted Grotesk Variable", sans-serif;
+  --color-magenta: #d6007e;
+  --color-yellow: #ffd400;
 }
 
 :root { --brand: var(--color-cyan); }
-html { font-family: var(--font-sans); font-feature-settings: "tnum" 1; }
+html { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+.tabular { font-variant-numeric: tabular-nums; }
 body { background: var(--color-steel); color: var(--color-ink); }
 ::selection { background: var(--color-cyan); color: white; }
 :focus-visible { outline: 2px solid var(--color-cyan); outline-offset: 2px; }
 
-/* Expanded width for headings and figures: the one typographic move. */
-@utility display { font-stretch: 125%; font-weight: 750; letter-spacing: -0.01em; line-height: 1.05; }
-@utility figure { font-stretch: 112%; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* Condensed display face for headings and figures: the one typographic move. */
+@utility display { font-family: var(--font-display); font-weight: 800; letter-spacing: 0.002em; line-height: 0.95; }
+@utility figure { font-family: var(--font-display); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
 
 @utility btn { @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50; }
 @utility btn-primary { @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-[var(--brand)] px-4 text-sm font-semibold text-white transition-colors hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50; }
@@ -41,7 +48,7 @@ body { background: var(--color-steel); color: var(--color-ink); }
 @utility card { @apply rounded-lg border border-line bg-white p-5; }
 @utility panel { @apply rounded-lg border border-line bg-white; }
 @utility pill { @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-0.5 text-xs font-medium text-ink-2; }
-@utility h-page { font-stretch: 125%; font-weight: 750; letter-spacing: -0.01em; line-height: 1.05; font-size: 1.75rem; }
+@utility h-page { font-family: var(--font-display); font-weight: 800; letter-spacing: 0.002em; line-height: 0.95; font-size: 2.6rem; }
 @utility h-section { @apply text-base font-semibold text-ink; }
 @utility hint { @apply text-sm text-ink-2; }
 
@@ -75,3 +82,10 @@ body { background: var(--color-steel); color: var(--color-ink); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Scroll reveal (marketing pages). Content is visible by default; JS opts elements in. */
+.reveal-ready [data-reveal] { opacity: 0; transform: translateY(18px); transition: opacity .7s cubic-bezier(.2,.7,.2,1), transform .7s cubic-bezier(.2,.7,.2,1); }
+.reveal-ready [data-reveal].is-in { opacity: 1; transform: none; }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes ink-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }

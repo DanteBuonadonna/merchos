@@ -26,6 +26,9 @@ export const env = {
   vercelProjectId: process.env.VERCEL_PROJECT_ID ?? "",
   vercelTeamId: process.env.VERCEL_TEAM_ID ?? "",
   encryptionKey: process.env.ENCRYPTION_KEY ?? "",
+  // Public sign-ups: off until launch. While off, only OWNER_EMAILS get in and everyone else can request access.
+  allowSignups: process.env.ALLOW_SIGNUPS === "true",
+  supportEmail: process.env.SUPPORT_EMAIL ?? "regularssupply.co@gmail.com",
   ownerEmails: (process.env.OWNER_EMAILS ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean),
 };
 
