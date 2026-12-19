@@ -58,10 +58,10 @@ export default function PressRun() {
           })}
         </ul>
       </div>
-      <div className="relative grid content-start gap-2 bg-[#dfe5ea] p-0">
-        <div key={focus} className="relative [animation:rise_.6s_ease-out]">
+      <div className="relative min-h-[340px] overflow-hidden bg-[#dfe5ea]">
+        <div key={focus} className="absolute inset-0 [animation:rise_.6s_ease-out]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={d.img} alt={`${d.name} merch`} className="aspect-square w-full object-cover" />
+          <img src={d.img} alt={`${d.name} merch`} className="h-full w-full object-cover" />
           <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-2 p-3 text-[11px]">
             <span className="rounded-full bg-white/85 px-2 py-0.5 text-ink-2 backdrop-blur">{d.product}</span>
             <span className="figure rounded-full bg-white/85 px-2 py-0.5 text-sm text-ink backdrop-blur">from {d.price}</span>
