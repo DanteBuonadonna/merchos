@@ -1,0 +1,89 @@
+import { admin } from "@/lib/supabase/admin";
+import { createInvoice } from "@/lib/adapters/stripe";
+import { Printify } from "@/lib/adapters/printify";
+import { readSecret } from "@/lib/crypto";
+import { flags, TERMS_VERSION } from "@/lib/env";
+import { discountFor, type Tier } from "@/lib/core/quote";
+
+export type AcceptInput = {
+  token: string;
+  items: { designId: string; variantId: number; qty: number }[];
+  ship: { first_name: string; last_name: string; email: string; phone?: string; address1: string; address2?: string; city: string; region: string; zip: string; country: string };
+  signerName: string;
+  agreeTerms: boolean;
+  logoAuthorized: boolean;
+  ip?: string;
+};
+
+/** Customer accepts the proposal: records the signed agreement and issues the invoice. */
+export async function acceptProposal(input: AcceptInput) {
+  const db = admin();
+  const { data: prop } = await db.from("proposals").select("*, agency:agencies(*)").eq("token", input.token).single();
+  if (!prop) throw new Error("Proposal not found");
+  if (prop.status !== "open") throw new Error("This proposal was already accepted");
+  if (!input.agreeTerms || !input.logoAuthorized) throw new Error("Please accept the terms and confirm you may use the branding");
+  if (!input.signerName.trim()) throw new Error("Type your name to sign");
+
+  const { data: designs } = await db.from("designs").select("*, template:product_templates(label)").eq("prospect_id", prop.prospect_id);
+  const byId = new Map((designs ?? []).map((d) => [d.id, d]));
+  const lines = input.items.filter((i) => i.qty > 0).map((i) => {
+    const d = byId.get(i.designId);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const v = d?.variants.find((x: any) => x.id === i.variantId);
+    if (!d || !v) throw new Error("A selected item is no longer available");
+    return { d, v, qty: Math.min(Math.floor(i.qty), 5000) };
+  });
+  const totalQty = lines.reduce((s, l) => s + l.qty, 0);
+  if (totalQty < prop.agency.min_order_qty) throw new Error(`Minimum order is ${prop.agency.min_order_qty} pieces`);
+  const disc = discountFor(totalQty, prop.qty_tiers as Tier[]);
+  const priced = lines.map((l) => ({ ...l, unit: Math.round(Number(l.d.unit_price) * (1 - disc) * 100) / 100 }));
+  const subtotal = priced.reduce((s, l) => s + l.unit * l.qty, 0);
+
+  const { data: order, error } = await db.from("orders").insert({
+    agency_id: prop.agency_id, proposal_id: prop.id,
+    items: priced.map((l) => ({ design_id: l.d.id, product_id: l.d.printify_product_id, variant_id: l.v.id, title: `${l.d.template.label} · ${l.v.title}`, qty: l.qty, unit_price: l.unit })),
+    ship_to: input.ship, subtotal, signer_name: input.signerName.trim(), signer_email: input.ship.email,
+    signer_ip: input.ip ?? null, terms_version: TERMS_VERSION, logo_authorized: true, status: "invoiced",
+  }).select("id").single();
+  if (error) throw error;
+
+  await db.from("designs").update({ status: "approved_by_customer" }).in("id", priced.map((l) => l.d.id));
+  await db.from("proposals").update({ status: "accepted" }).eq("id", prop.id);
+  await db.from("prospects").update({ stage: "accepted" }).eq("id", prop.prospect_id);
+
+  if (!flags.createInvoices) return { orderId: order.id, invoiceUrl: null as string | null, subtotal };
+  const inv = await createInvoice({
+    customerName: `${input.ship.first_name} ${input.ship.last_name}`, customerEmail: input.ship.email, orderId: order.id,
+    lines: priced.map((l) => ({ description: `${l.d.template.label} · ${l.v.title} × ${l.qty}`, amountCents: Math.round(l.unit * l.qty * 100) })),
+  });
+  await db.from("orders").update({ stripe_invoice_id: inv.id, invoice_url: inv.url }).eq("id", order.id);
+  return { orderId: order.id, invoiceUrl: inv.url, subtotal };
+}
+
+/** Called by the Stripe webhook once the invoice is paid. Never runs twice for one order. */
+export async function onInvoicePaid(invoiceId: string) {
+  const db = admin();
+  const { data: claimed } = await db.from("orders").update({ status: "paid" }).eq("stripe_invoice_id", invoiceId).eq("status", "invoiced").select("*, agency:agencies(*)");
+  const order = claimed?.[0];
+  if (!order) return { skipped: true };
+  await db.from("proposals").update({ status: "paid" }).eq("id", order.proposal_id);
+  if (!flags.placeOrders) return { placed: false };
+
+  const token = await readSecret(order.agency_id, "printify_token");
+  if (!token || !order.agency.printify_shop_id) {
+    await db.from("orders").update({ status: "issue" }).eq("id", order.id);
+    return { placed: false };
+  }
+  const pf = new Printify(token);
+  const s = order.ship_to;
+  const pfOrder = await pf.createOrder(order.agency.printify_shop_id, {
+    externalId: order.id,
+    label: `Order ${order.id.slice(0, 8)}`,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    lineItems: order.items.map((i: any) => ({ product_id: i.product_id, variant_id: i.variant_id, quantity: i.qty })),
+    address: s,
+  });
+  await pf.sendToProduction(order.agency.printify_shop_id, pfOrder.id);
+  await db.from("orders").update({ status: "submitted", printify_order_id: pfOrder.id }).eq("id", order.id);
+  return { placed: true };
+}
