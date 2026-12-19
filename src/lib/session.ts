@@ -27,7 +27,8 @@ export async function requireAgency() {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) redirect("/login");
   const email = (user.email ?? "").toLowerCase();
-  if (env.ownerEmails.length && !env.ownerEmails.includes(email)) redirect("/login?error=not_allowed");
+  // Locked by default: if OWNER_EMAILS is empty, nobody can get in.
+  if (!env.ownerEmails.includes(email)) redirect("/login?error=not_allowed");
 
   const db = admin();
   const { data: member } = await db.from("agency_members").select("agency_id").eq("user_id", user.id).maybeSingle();
