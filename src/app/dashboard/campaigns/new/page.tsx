@@ -67,7 +67,6 @@ export default async function NewCampaign() {
         </div>
         {!templates?.length && <p className="text-sm text-warn">Add products in Settings first.</p>}
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="label">Margin % (blank uses your default, {Math.round(agency.default_margin * 100)}%)<input name="margin" type="number" className="input" /></label>
           <label className="label">Spending cap for this campaign ($)<input name="spend_cap" type="number" defaultValue={15} className="input" /></label>
         </div>
         <p className="text-sm text-ink-3">Each designed business uses 1 credit. Overnight mode draws the artwork at half price. A batch of 50 takes about half an hour, four at a time.</p>

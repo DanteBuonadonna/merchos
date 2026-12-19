@@ -7,19 +7,20 @@ import fontkit from "@pdf-lib/fontkit";
 import { admin } from "@/lib/supabase/admin";
 import { env } from "@/lib/env";
 import { lookByKey, colorOf } from "@/lib/catalog";
+import { pricingOf, tierPrices, minOrder } from "@/lib/core/quote";
 
 const font = (f: string) => readFile(path.join(process.cwd(), "src/assets/fonts", f));
 
 /** Everything made for one business: the business, artwork paths and approved designs. */
 async function load(prospectId: string, agencyId?: string) {
   const db = admin();
-  let q = db.from("prospects").select("id, agency_id, business:businesses(name, address), agency:agencies(name, sender_email, min_order_qty)").eq("id", prospectId);
+  let q = db.from("prospects").select("id, agency_id, business:businesses(name, address), agency:agencies(name, sender_email, min_order_qty, price_tiers, min_profit, shipping_per_unit)").eq("id", prospectId);
   if (agencyId) q = q.eq("agency_id", agencyId);
   const { data: p } = await q.single();
   if (!p) throw new Error("Not found");
   const [{ data: assets }, { data: designs }, { data: prop }] = await Promise.all([
     db.from("assets").select("kind, storage_path").eq("prospect_id", prospectId).in("kind", ["mark_light", "feature_light"]),
-    db.from("designs").select("look, mockup_urls, unit_price, variants, template:product_templates(label)").eq("prospect_id", prospectId).neq("status", "qa_failed").order("created_at"),
+    db.from("designs").select("look, mockup_urls, unit_cost, variants, template:product_templates(label)").eq("prospect_id", prospectId).neq("status", "qa_failed").order("created_at"),
     db.from("proposals").select("token").eq("prospect_id", prospectId).maybeSingle(),
   ]);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -120,20 +121,26 @@ export async function renderPdf({ p, assets, designs, token }: Loaded, art: (pat
     page.drawText(`Product ${i + 1} of ${designs.length}`, { x, y: H - 120, size: 9, font: body, color: SIGNAL });
     page.drawText(d.template.label, { x, y: H - 150, size: 24, font: head, color: INK });
     page.drawText(lookByKey(d.look)?.label ?? "", { x, y: H - 172, size: 12, font: body, color: MUTED });
-    page.drawText("Per piece", { x, y: H - 230, size: 9, font: body, color: MUTED });
-    page.drawText(`$${Number(d.unit_price).toFixed(2)}`, { x, y: H - 262, size: 30, font: head, color: INK });
+    const prices = tierPrices(Number(d.unit_cost), pricingOf(p.agency));
+    page.drawText("Per piece", { x, y: H - 210, size: 9, font: body, color: MUTED });
+    prices.forEach((t, k) => {
+      const ty = H - 236 - k * 24;
+      page.drawText(`${t.qty}+`, { x, y: ty, size: 12, font: body, color: MUTED });
+      page.drawText(`$${t.price.toFixed(2)}`, { x: x + 56, y: ty, size: k === prices.length - 1 ? 18 : 14, font: head, color: INK });
+    });
     const colors = [...new Set((d.variants as { title: string }[]).map((v) => colorOf(v.title)))].slice(0, 8);
-    page.drawText("Colors", { x, y: H - 310, size: 9, font: body, color: MUTED });
-    colors.forEach((c, k) => page.drawText(c, { x, y: H - 328 - k * 15, size: 10, font: body, color: INK }));
+    const cy = H - 236 - prices.length * 24 - 18;
+    page.drawText("Colors", { x, y: cy, size: 9, font: body, color: MUTED });
+    colors.forEach((c, k) => page.drawText(c, { x, y: cy - 18 - k * 15, size: 10, font: body, color: INK }));
   }
 
   // Pricing and how to order
   const last = doc.addPage([W, H]);
   frame(last, designs.length + 2);
   last.drawText("How to order", { x: M, y: H - 120, size: 9, font: body, color: SIGNAL });
-  last.drawText("Pick sizes online. We print and ship.", { x: M, y: H - 160, size: 26, font: head, color: INK });
-  const min = Number(p.agency.min_order_qty ?? 24);
-  [[`${min}+`, "Base price"], [`${min * 2}+`, "5% off every piece"], [`${min * 4}+`, "10% off every piece"]].forEach(([q, t], k) => {
+  last.drawText("Mix products and sizes. More pieces, lower price.", { x: M, y: H - 160, size: 26, font: head, color: INK });
+  const pr = pricingOf(p.agency);
+  pr.tiers.map((t, k) => [`${t.qty}+`, k === 0 ? `Minimum order, ${minOrder(pr)} pieces` : "Lower price on every piece"]).forEach(([q, t], k) => {
     const bx = M + k * 230;
     last.drawRectangle({ x: bx, y: H - 300, width: 214, height: 90, borderColor: INK, borderWidth: 0.75 });
     last.drawText(q, { x: bx + 16, y: H - 250, size: 22, font: head, color: INK });

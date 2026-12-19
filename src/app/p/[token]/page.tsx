@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { admin } from "@/lib/supabase/admin";
-import { money, type Tier } from "@/lib/core/quote";
+import { money, pricingOf, tierPrices, minOrder } from "@/lib/core/quote";
 import { termsText } from "@/lib/terms";
 import { TERMS_VERSION } from "@/lib/env";
 import AcceptForm from "@/components/AcceptForm";
@@ -23,11 +23,13 @@ export default async function Proposal({ params }: { params: Promise<{ token: st
   const { data: prop } = await db.from("proposals").select("*, agency:agencies(*), prospect:prospects(business:businesses(name))").eq("token", token).single();
   if (!prop) notFound();
   await db.from("proposals").update({ view_count: prop.view_count + 1, last_viewed_at: new Date().toISOString() }).eq("id", prop.id);
-  const { data: designs } = await db.from("designs").select("id, look, mockup_urls, unit_price, variants, template:product_templates(label)").eq("prospect_id", prop.prospect_id).neq("status", "qa_failed").order("created_at");
+  const { data: designs } = await db.from("designs").select("id, look, mockup_urls, unit_cost, variants, template:product_templates(label)").eq("prospect_id", prop.prospect_id).neq("status", "qa_failed").order("created_at");
   const a = prop.agency;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const bizName = (prop.prospect as any).business.name as string;
-  const tiers = prop.qty_tiers as Tier[];
+  const pricing = pricingOf(a);
+  const priced = (designs ?? []).map((d) => ({ ...d, prices: tierPrices(Number(d.unit_cost), pricing) }));
+  const lowest = (d: (typeof priced)[number]) => d.prices[d.prices.length - 1].price;
 
   return (
     <div style={{ ["--brand" as string]: a.brand_color ?? "#0089cc" }} className="min-h-screen bg-white">
@@ -44,7 +46,7 @@ export default async function Proposal({ params }: { params: Promise<{ token: st
         </section>
 
         <section className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-          {(designs ?? []).map((d) => (
+          {priced.map((d) => (
             <figure key={d.id} className="grid gap-3">
               <div className="overflow-hidden rounded-md border border-line bg-white">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -52,7 +54,7 @@ export default async function Proposal({ params }: { params: Promise<{ token: st
               </div>
               <figcaption className="flex items-baseline justify-between gap-3">
                 <span className="font-semibold">{name(d)}</span>
-                <span className="figure">{money(Number(d.unit_price))}<span className="font-normal text-ink-3"> each</span></span>
+                <span className="figure whitespace-nowrap"><span className="font-normal text-ink-3">from </span>{money(lowest(d))}</span>
               </figcaption>
             </figure>
           ))}
@@ -63,15 +65,22 @@ export default async function Proposal({ params }: { params: Promise<{ token: st
             <h2 className="display text-2xl">Pricing</h2>
             <p className="text-ink-2">Mix products, colors and sizes. The more pieces in one order, the lower the price of every piece.</p>
           </div>
-          <div className="grid gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-3">
-            {tiers.map((t) => (
-              <div key={t.qty} className="grid gap-1 bg-white p-5">
-                <span className="figure text-3xl">{t.qty}+ pieces</span>
-                <span className="text-sm text-ink-2">{t.discount ? `${Math.round(t.discount * 100)}% off every piece` : "Prices as shown"}</span>
-              </div>
-            ))}
+          <div className="overflow-x-auto rounded-md border border-line">
+            <table className="table-run">
+              <thead>
+                <tr><th>Price per piece</th>{pricing.tiers.map((t) => <th key={t.qty} className="text-right">{t.qty}+ pieces</th>)}</tr>
+              </thead>
+              <tbody>
+                {priced.map((d) => (
+                  <tr key={d.id}>
+                    <td className="font-medium">{name(d)}</td>
+                    {d.prices.map((t) => <td key={t.qty} className="figure text-right">{money(t.price)}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          <p className="text-sm text-ink-3">Minimum order {a.min_order_qty} pieces in total.</p>
+          <p className="text-sm text-ink-3">Minimum order {minOrder(pricing)} pieces in total. Shipping is included.</p>
         </section>
 
         <ChangeRequestForm token={token} />
@@ -79,9 +88,8 @@ export default async function Proposal({ params }: { params: Promise<{ token: st
         {prop.status === "open" ? (
           <AcceptForm
             token={token}
-            minQty={a.min_order_qty}
-            tiers={tiers}
-            designs={(designs ?? []).map((d) => ({ id: d.id, label: name(d), unitPrice: Number(d.unit_price), variants: d.variants }))}
+            minQty={minOrder(pricing)}
+            designs={priced.map((d) => ({ id: d.id, label: name(d), prices: d.prices, variants: d.variants }))}
             terms={termsText(a.name)}
             termsVersion={TERMS_VERSION}
           />

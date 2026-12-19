@@ -1,22 +1,44 @@
-/** Price per unit so the agency keeps `margin` of the price after blank cost and shipping. */
-export function unitPrice(unitCost: number, shippingPerUnit: number, margin: number) {
-  const raw = (unitCost + shippingPerUnit) / (1 - margin);
-  return Math.max(Math.ceil(raw) - 0.01, unitCost + shippingPerUnit + 1);
+/*
+  Volume pricing. Printify charges about the same per piece at any quantity, so bigger orders get a
+  lower price by taking a lower margin, never by going under a minimum profit per piece.
+*/
+export type PriceTier = { qty: number; margin: number };
+export type Pricing = { tiers: PriceTier[]; minProfit: number; shipping: number };
+
+export const DEFAULT_TIERS: PriceTier[] = [
+  { qty: 24, margin: 0.3 },
+  { qty: 50, margin: 0.25 },
+  { qty: 100, margin: 0.2 },
+];
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function pricingOf(agency: any): Pricing {
+  const tiers = (Array.isArray(agency?.price_tiers) && agency.price_tiers.length ? agency.price_tiers : DEFAULT_TIERS) as PriceTier[];
+  return {
+    tiers: [...tiers].sort((a, b) => a.qty - b.qty),
+    minProfit: Number(agency?.min_profit ?? 3),
+    shipping: Number(agency?.shipping_per_unit ?? 0),
+  };
 }
 
-export type Tier = { qty: number; discount: number };
-
-export function tiersFor(minQty: number): Tier[] {
-  return [
-    { qty: minQty, discount: 0 },
-    { qty: minQty * 2, discount: 0.05 },
-    { qty: minQty * 4, discount: 0.1 },
-  ];
+/** Price ending in .99 that keeps `margin`, and never less than cost + shipping + the minimum profit. */
+export function priceAt(unitCost: number, p: Pricing, margin: number) {
+  const base = unitCost + p.shipping;
+  const byMargin = Math.ceil(base / (1 - margin)) - 0.01;
+  const floor = Math.ceil(base + p.minProfit) - 0.01;
+  return Math.max(byMargin, floor);
 }
 
-/** Discount for an order of `qty` total pieces. */
-export function discountFor(qty: number, tiers: Tier[]) {
-  return tiers.filter((t) => qty >= t.qty).reduce((d, t) => Math.max(d, t.discount), 0);
+/** The price of one product at every quantity break. */
+export function tierPrices(unitCost: number, p: Pricing) {
+  return p.tiers.map((t) => ({ qty: t.qty, price: priceAt(unitCost, p, t.margin) }));
 }
 
+/** Price per piece for an order of `totalQty` pieces in all (products and sizes mix). */
+export function priceFor(unitCost: number, p: Pricing, totalQty: number) {
+  const tier = [...p.tiers].reverse().find((t) => totalQty >= t.qty) ?? p.tiers[0];
+  return priceAt(unitCost, p, tier.margin);
+}
+
+export const minOrder = (p: Pricing) => p.tiers[0]?.qty ?? 24;
 export const money = (n: number) => `$${n.toFixed(2)}`;

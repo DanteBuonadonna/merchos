@@ -3,7 +3,7 @@ import { createInvoice } from "@/lib/adapters/stripe";
 import { Printify } from "@/lib/adapters/printify";
 import { readSecret } from "@/lib/crypto";
 import { flags, TERMS_VERSION } from "@/lib/env";
-import { discountFor, type Tier } from "@/lib/core/quote";
+import { pricingOf, priceFor, minOrder } from "@/lib/core/quote";
 
 export type AcceptInput = {
   token: string;
@@ -34,9 +34,9 @@ export async function acceptProposal(input: AcceptInput) {
     return { d, v, qty: Math.min(Math.floor(i.qty), 5000) };
   });
   const totalQty = lines.reduce((s, l) => s + l.qty, 0);
-  if (totalQty < prop.agency.min_order_qty) throw new Error(`Minimum order is ${prop.agency.min_order_qty} pieces`);
-  const disc = discountFor(totalQty, prop.qty_tiers as Tier[]);
-  const priced = lines.map((l) => ({ ...l, unit: Math.round(Number(l.d.unit_price) * (1 - disc) * 100) / 100 }));
+  const pricing = pricingOf(prop.agency);
+  if (totalQty < minOrder(pricing)) throw new Error(`Minimum order is ${minOrder(pricing)} pieces`);
+  const priced = lines.map((l) => ({ ...l, unit: priceFor(Number(l.d.unit_cost), pricing, totalQty) }));
   const subtotal = priced.reduce((s, l) => s + l.unit * l.qty, 0);
 
   const { data: order, error } = await db.from("orders").insert({

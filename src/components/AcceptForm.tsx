@@ -3,14 +3,13 @@ import { splitVariant } from "@/lib/catalog";
 import { useMemo, useState } from "react";
 
 type Variant = { id: number; title: string; cost_cents: number };
-type Design = { id: string; label: string; unitPrice: number; variants: Variant[] };
-type Tier = { qty: number; discount: number };
+type Design = { id: string; label: string; prices: { qty: number; price: number }[]; variants: Variant[] };
 
 const split = splitVariant;
 const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL", "One size"];
 
-export default function AcceptForm({ token, minQty, tiers, designs, terms, termsVersion }: {
-  token: string; minQty: number; tiers: Tier[]; designs: Design[]; terms: string[]; termsVersion: string;
+export default function AcceptForm({ token, minQty, designs, terms, termsVersion }: {
+  token: string; minQty: number; designs: Design[]; terms: string[]; termsVersion: string;
 }) {
   const [color, setColor] = useState<Record<string, string>>(() => Object.fromEntries(designs.map((d) => [d.id, split(d.variants[0]?.title ?? "").color])));
   const [qty, setQty] = useState<Record<string, number>>({});
@@ -20,10 +19,12 @@ export default function AcceptForm({ token, minQty, tiers, designs, terms, terms
   const [logoOk, setLogoOk] = useState(false);
   const [state, setState] = useState<{ busy?: boolean; error?: string; done?: string }>({});
 
-  const items = useMemo(() => designs.flatMap((d) => d.variants.filter((v) => qty[v.id] > 0).map((v) => ({ designId: d.id, variantId: v.id, qty: qty[v.id], unit: d.unitPrice }))), [designs, qty]);
-  const total = items.reduce((s, i) => s + i.qty, 0);
-  const disc = tiers.filter((t) => total >= t.qty).reduce((d, t) => Math.max(d, t.discount), 0);
-  const subtotal = items.reduce((s, i) => s + Math.round(i.unit * (1 - disc) * 100) / 100 * i.qty, 0);
+  // The price of every piece depends on how many pieces are in the whole order (products and sizes mix).
+  const total = designs.reduce((s, d) => s + d.variants.reduce((t, v) => t + (qty[v.id] || 0), 0), 0);
+  const unitFor = (d: Design) => ([...d.prices].reverse().find((t) => total >= t.qty) ?? d.prices[0]).price;
+  const items = useMemo(() => designs.flatMap((d) => d.variants.filter((v) => qty[v.id] > 0).map((v) => ({ designId: d.id, variantId: v.id, qty: qty[v.id] }))), [designs, qty]);
+  const subtotal = designs.reduce((s, d) => s + d.variants.reduce((t, v) => t + (qty[v.id] || 0), 0) * unitFor(d), 0);
+  const nextBreak = designs[0]?.prices.find((t) => t.qty > total);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,7 +53,7 @@ export default function AcceptForm({ token, minQty, tiers, designs, terms, terms
           const sizes = d.variants.filter((v) => split(v.title).color === color[d.id]).sort((a, b) => SIZE_ORDER.indexOf(split(a.title).size) - SIZE_ORDER.indexOf(split(b.title).size));
           return (
             <div key={d.id} className="grid gap-3 border-t border-steel-2 pt-4">
-              <div className="flex flex-wrap items-center gap-3"><b>{d.label}</b>
+              <div className="flex flex-wrap items-center gap-3"><b>{d.label}</b><span className="figure text-sm text-ink-2">${unitFor(d).toFixed(2)} each</span>
                 {colors.length > 1 && (
                   <select id={`color-${d.id}`} className="input w-auto" value={color[d.id]} onChange={(e) => setColor({ ...color, [d.id]: e.target.value })}>
                     {colors.map((c) => <option key={c}>{c}</option>)}
@@ -70,7 +71,7 @@ export default function AcceptForm({ token, minQty, tiers, designs, terms, terms
           );
         })}
         <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-md bg-steel p-4">
-          <span>{total} pieces{disc ? ` · ${Math.round(disc * 100)}% off` : ""}{total < minQty ? ` · minimum ${minQty}` : ""}</span>
+          <span>{total} pieces{total < minQty ? ` · minimum ${minQty}` : nextBreak ? ` · ${nextBreak.qty - total} more for a lower price` : " · best price"}</span>
           <span className="figure text-2xl">${subtotal.toFixed(2)}</span>
         </div>
       </section>

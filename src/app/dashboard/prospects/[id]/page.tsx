@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireAgency } from "@/lib/session";
 import { admin } from "@/lib/supabase/admin";
 import { env } from "@/lib/env";
-import { money } from "@/lib/core/quote";
+import { money, pricingOf, tierPrices } from "@/lib/core/quote";
 import { lookByKey } from "@/lib/catalog";
 import { redoArtwork } from "@/lib/core/reset";
 import { acceptCandidate, type ArtKind } from "@/lib/core/art";
@@ -41,6 +41,7 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
   const channels = channelsFor(b);
   const base = { business: b.name, dm: brand?.dm, shortName: brand?.short_name, link, sender: agency.sender_name, studio: agency.name };
   const messages = Object.fromEntries(channels.map((c) => [c.key, c.key === "phone" ? phoneScript(base) : shortMessage({ ...base, channel: c.key })]));
+  const pricing = pricingOf(agency);
   const shown = (designs ?? []).filter((d) => d.status !== "qa_failed");
   const held = (designs ?? []).filter((d) => d.status === "qa_failed");
 
@@ -144,7 +145,7 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
                     <figcaption className="grid gap-1 border-t border-line p-3">
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="text-sm font-semibold">{d.template.label}</span>
-                        <span className="figure text-sm">{money(Number(d.unit_price))}</span>
+                        <span className="figure text-sm">{tierPrices(Number(d.unit_cost), pricing).map((t) => money(t.price)).join(" / ")}</span>
                       </div>
                       <div className="flex justify-between text-xs text-ink-3"><span>{lookByKey(d.look)?.label ?? ""}</span><span>cost {money(Number(d.unit_cost))}</span></div>
                       {d.status === "qa_failed" && <p className="text-xs text-bad">Held back by the automatic check: {d.qa_note}</p>}

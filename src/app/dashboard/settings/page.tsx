@@ -6,6 +6,7 @@ import { Printify } from "@/lib/adapters/printify";
 import TemplateBuilder from "@/components/TemplateBuilder";
 import { lookByKey } from "@/lib/catalog";
 import SubmitButton from "@/components/SubmitButton";
+import { money, pricingOf, tierPrices } from "@/lib/core/quote";
 
 async function saveAgency(form: FormData) {
   "use server";
@@ -14,9 +15,25 @@ async function saveAgency(form: FormData) {
   await admin().from("agencies").update({
     name: s("name") ?? agency.name, sender_name: s("sender_name"), sender_email: s("sender_email"),
     email_signature: s("email_signature"), postal_address: s("postal_address"), brand_color: s("brand_color"),
-    default_margin: Number(form.get("default_margin")) / 100 || agency.default_margin,
-    shipping_per_unit: Number(form.get("shipping_per_unit")) || agency.shipping_per_unit,
-    min_order_qty: Number(form.get("min_order_qty")) || agency.min_order_qty,
+  }).eq("id", agency.id);
+  revalidatePath("/dashboard", "layout");
+}
+
+async function savePricing(form: FormData) {
+  "use server";
+  const { agency } = await requireAgency();
+  // Up to 4 price breaks; a row is used when it has both a quantity and a margin.
+  const tiers = [0, 1, 2, 3]
+    .map((i) => ({ qty: Math.round(Number(form.get(`qty${i}`))), margin: Number(form.get(`margin${i}`)) / 100 }))
+    .filter((t) => t.qty > 0 && t.margin > 0 && t.margin < 0.9)
+    .sort((a, b) => a.qty - b.qty);
+  if (!tiers.length) return;
+  await admin().from("agencies").update({
+    price_tiers: tiers,
+    min_order_qty: tiers[0].qty,
+    default_margin: tiers[0].margin,
+    min_profit: Math.max(0, Number(form.get("min_profit")) || 0),
+    shipping_per_unit: Math.max(0, Number(form.get("shipping_per_unit")) || 0),
   }).eq("id", agency.id);
   revalidatePath("/dashboard", "layout");
 }
@@ -48,6 +65,13 @@ export default async function Settings() {
   }
   const { data: templates } = await admin().from("product_templates").select("*").eq("agency_id", agency.id).eq("active", true).order("created_at");
   const hasGoogle = !!(await readSecret(agency.id, "google_refresh_token"));
+  // Latest Printify cost of each product, to preview what customers will pay.
+  const pricing = pricingOf(agency);
+  const { data: recent } = await admin().from("designs").select("unit_cost, template_id, created_at").eq("agency_id", agency.id).order("created_at", { ascending: false }).limit(200);
+  const samples = (templates ?? []).flatMap((t) => {
+    const d = recent?.find((r) => r.template_id === t.id);
+    return d ? [{ label: t.label as string, cost: Number(d.unit_cost) }] : [];
+  });
 
   return (
     <div className="grid gap-8">
@@ -66,15 +90,48 @@ export default async function Settings() {
           <label className="label sm:col-span-2">Business postal address, required in sales email<input name="postal_address" defaultValue={agency.postal_address ?? ""} className="input" /></label>
           <label className="label sm:col-span-2">Email signature<textarea name="email_signature" defaultValue={agency.email_signature ?? ""} className="input" rows={3} /></label>
         </div>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <label className="label">Default margin %<input name="default_margin" type="number" defaultValue={Math.round(agency.default_margin * 100)} className="input" /></label>
-          <label className="label">Shipping per piece ($)<input name="shipping_per_unit" type="number" step="0.01" defaultValue={agency.shipping_per_unit} className="input" /></label>
-          <label className="label">Minimum order (pieces)<input name="min_order_qty" type="number" defaultValue={agency.min_order_qty} className="input" /></label>
-        </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
           <span className="inline-flex items-center gap-2 text-sm text-ink-2"><span className={`size-2 rounded-full ${hasGoogle ? "bg-ok" : "bg-warn"}`} />{hasGoogle ? "Gmail sending connected" : "Gmail not connected: sign out, sign in again and allow sending"}</span>
           <SubmitButton className="btn-primary" pending="Saving" done="Saved">Save studio</SubmitButton>
         </div>
+      </form>
+
+      <form action={savePricing} className="panel grid gap-5 p-5">
+        <div className="grid gap-1">
+          <h2 className="h-section">Pricing</h2>
+          <p className="hint">Printify charges about the same per piece at any quantity, so bigger orders get a lower price by taking a smaller margin. The first row is your minimum order.</p>
+        </div>
+        <div className="grid gap-3">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="grid grid-cols-2 gap-3 sm:max-w-md">
+              <label className="label">{i === 0 ? "Minimum order (pieces)" : `Price break ${i} (pieces)`}<input name={`qty${i}`} type="number" min={1} defaultValue={pricing.tiers[i]?.qty ?? ""} className="input" /></label>
+              <label className="label">Your margin %<input name={`margin${i}`} type="number" min={1} max={89} defaultValue={pricing.tiers[i] ? Math.round(pricing.tiers[i].margin * 100) : ""} className="input" /></label>
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:max-w-md">
+          <label className="label">Minimum profit per piece ($)<input name="min_profit" type="number" step="0.5" min={0} defaultValue={pricing.minProfit} className="input" /></label>
+          <label className="label">Shipping per piece ($)<input name="shipping_per_unit" type="number" step="0.05" min={0} defaultValue={pricing.shipping} className="input" /></label>
+        </div>
+        {!!samples.length && (
+          <div className="overflow-x-auto rounded-md border border-line">
+            <table className="table-run">
+              <thead><tr><th>What customers pay</th><th className="text-right">Your cost</th>{pricing.tiers.map((t) => <th key={t.qty} className="text-right">{t.qty}+</th>)}</tr></thead>
+              <tbody>
+                {samples.map((x) => (
+                  <tr key={x.label}>
+                    <td className="font-medium">{x.label}</td>
+                    <td className="figure text-right text-ink-2">{money(x.cost + pricing.shipping)}</td>
+                    {tierPrices(x.cost, pricing).map((t) => (
+                      <td key={t.qty} className="figure text-right">{money(t.price)}<div className="text-xs font-normal text-ok">+{money(t.price - x.cost - pricing.shipping)}</div></td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <SubmitButton className="btn-primary justify-self-start" pending="Saving" done="Saved. New prices show on every open proposal">Save pricing</SubmitButton>
       </form>
 
       <form action={connectPrintify} className="panel grid gap-5 p-5">
