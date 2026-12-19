@@ -23,7 +23,7 @@ export default function Login() {
     <main className="grid min-h-screen lg:grid-cols-[1fr_480px]">
       <section className="relative hidden overflow-hidden bg-ink p-12 text-white lg:grid lg:content-between">
         <Logo className="text-white" />
-        <RegMark size={520} className="pointer-events-none absolute -right-40 -bottom-40 text-white/[0.07]" />
+        <RegMark size={560} dot="currentColor" className="pointer-events-none absolute -top-24 -right-48 text-white/[0.06]" />
         <ol className="relative grid max-w-md gap-5">
           {STEPS.map((s, i) => (
             <li key={s} className="grid grid-cols-[28px_1fr] items-baseline gap-3">
