@@ -29,15 +29,22 @@ export function priceAt(unitCost: number, p: Pricing, margin: number) {
   return Math.max(byMargin, floor);
 }
 
-/** The price of one product at every quantity break. */
-export function tierPrices(unitCost: number, p: Pricing) {
-  return p.tiers.map((t) => ({ qty: t.qty, price: priceAt(unitCost, p, t.margin) }));
+/** Fixed prices you set for a product, by quantity break ({"24": 19.99}). */
+export type Overrides = Record<string, number> | null | undefined;
+const fixed = (o: Overrides, qty: number) => {
+  const v = Number(o?.[String(qty)]);
+  return v > 0 ? v : undefined;
+};
+
+/** The price of one product at every quantity break: your fixed price where you set one, otherwise the margin math. */
+export function tierPrices(unitCost: number, p: Pricing, overrides?: Overrides) {
+  return p.tiers.map((t) => ({ qty: t.qty, price: fixed(overrides, t.qty) ?? priceAt(unitCost, p, t.margin), fixed: !!fixed(overrides, t.qty) }));
 }
 
 /** Price per piece for an order of `totalQty` pieces in all (products and sizes mix). */
-export function priceFor(unitCost: number, p: Pricing, totalQty: number) {
+export function priceFor(unitCost: number, p: Pricing, totalQty: number, overrides?: Overrides) {
   const tier = [...p.tiers].reverse().find((t) => totalQty >= t.qty) ?? p.tiers[0];
-  return priceAt(unitCost, p, tier.margin);
+  return fixed(overrides, tier.qty) ?? priceAt(unitCost, p, tier.margin);
 }
 
 export const minOrder = (p: Pricing) => p.tiers[0]?.qty ?? 24;

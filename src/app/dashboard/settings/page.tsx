@@ -34,7 +34,21 @@ async function savePricing(form: FormData) {
     default_margin: tiers[0].margin,
     min_profit: Math.max(0, Number(form.get("min_profit")) || 0),
     shipping_per_unit: Math.max(0, Number(form.get("shipping_per_unit")) || 0),
+    pricing_set: true,
   }).eq("id", agency.id);
+  // Fixed prices per product: fields named ov_<templateId>_<qty>.
+  const byTemplate = new Map<string, Record<string, number>>();
+  for (const [k, v] of form.entries()) {
+    const m = /^ov_([0-9a-f-]{36})_(\d+)$/.exec(k);
+    if (!m) continue;
+    const o = byTemplate.get(m[1]) ?? {};
+    const n = Number(v);
+    if (n > 0) o[m[2]] = Math.round(n * 100) / 100;
+    byTemplate.set(m[1], o);
+  }
+  for (const [id, overrides] of byTemplate) {
+    await admin().from("product_templates").update({ price_overrides: overrides }).eq("id", id).eq("agency_id", agency.id);
+  }
   revalidatePath("/dashboard", "layout");
 }
 
@@ -70,7 +84,7 @@ export default async function Settings() {
   const { data: recent } = await admin().from("designs").select("unit_cost, template_id, created_at").eq("agency_id", agency.id).order("created_at", { ascending: false }).limit(200);
   const samples = (templates ?? []).flatMap((t) => {
     const d = recent?.find((r) => r.template_id === t.id);
-    return d ? [{ label: t.label as string, cost: Number(d.unit_cost) }] : [];
+    return d ? [{ id: t.id as string, label: t.label as string, cost: Number(d.unit_cost), overrides: (t.price_overrides ?? {}) as Record<string, number> }] : [];
   });
 
   return (
@@ -80,7 +94,7 @@ export default async function Settings() {
         <p className="hint">Your studio details, Printify, and the products you offer.</p>
       </header>
 
-      <form action={saveAgency} className="panel grid gap-5 p-5">
+      <form id="studio" action={saveAgency} className="panel grid scroll-mt-6 gap-5 p-5">
         <h2 className="h-section">Studio</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="label">Studio name<input name="name" defaultValue={agency.name} className="input" /></label>
@@ -96,7 +110,7 @@ export default async function Settings() {
         </div>
       </form>
 
-      <form action={savePricing} className="panel grid gap-5 p-5">
+      <form id="pricing" action={savePricing} className="panel grid scroll-mt-6 gap-5 p-5">
         <div className="grid gap-1">
           <h2 className="h-section">Pricing</h2>
           <p className="hint">Printify charges about the same per piece at any quantity, so bigger orders get a lower price by taking a smaller margin. The first row is your minimum order.</p>
@@ -114,27 +128,38 @@ export default async function Settings() {
           <label className="label">Shipping per piece ($)<input name="shipping_per_unit" type="number" step="0.05" min={0} defaultValue={pricing.shipping} className="input" /></label>
         </div>
         {!!samples.length && (
-          <div className="overflow-x-auto rounded-md border border-line">
-            <table className="table-run">
-              <thead><tr><th>What customers pay</th><th className="text-right">Your cost</th>{pricing.tiers.map((t) => <th key={t.qty} className="text-right">{t.qty}+</th>)}</tr></thead>
-              <tbody>
-                {samples.map((x) => (
-                  <tr key={x.label}>
-                    <td className="font-medium">{x.label}</td>
-                    <td className="figure text-right text-ink-2">{money(x.cost + pricing.shipping)}</td>
-                    {tierPrices(x.cost, pricing).map((t) => (
-                      <td key={t.qty} className="figure text-right">{money(t.price)}<div className="text-xs font-normal text-ok">+{money(t.price - x.cost - pricing.shipping)}</div></td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="grid gap-2">
+            <p className="text-sm text-ink-2">What customers pay. Type a price in any cell to fix it; leave it empty to use your margin. Green is your profit per piece.</p>
+            <div className="overflow-x-auto rounded-md border border-line">
+              <table className="table-run">
+                <thead><tr><th>Product</th><th className="text-right">Your cost</th>{pricing.tiers.map((t) => <th key={t.qty} className="text-right">{t.qty}+</th>)}</tr></thead>
+                <tbody>
+                  {samples.map((x) => (
+                    <tr key={x.id}>
+                      <td className="font-medium">{x.label}</td>
+                      <td className="figure text-right text-ink-2">{money(x.cost + pricing.shipping)}</td>
+                      {tierPrices(x.cost, pricing, x.overrides).map((t) => {
+                        const profit = t.price - x.cost - pricing.shipping;
+                        return (
+                          <td key={t.qty} className="text-right">
+                            <input name={`ov_${x.id}_${t.qty}`} type="number" step="0.01" min={0} aria-label={`${x.label}, ${t.qty}+ pieces`}
+                              defaultValue={t.fixed ? t.price : ""} placeholder={t.price.toFixed(2)}
+                              className="input figure w-24 py-1 text-right placeholder:text-ink-2" />
+                            <div className={`mt-1 text-xs ${profit < 1 ? "text-bad" : "text-ok"}`}>{profit < 0 ? "loses " : "+"}{money(Math.abs(profit))}</div>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
         <SubmitButton className="btn-primary justify-self-start" pending="Saving" done="Saved. New prices show on every open proposal">Save pricing</SubmitButton>
       </form>
 
-      <form action={connectPrintify} className="panel grid gap-5 p-5">
+      <form id="printify" action={connectPrintify} className="panel grid scroll-mt-6 gap-5 p-5">
         <div className="flex items-center justify-between gap-3">
           <h2 className="h-section">Printify</h2>
           <span className="inline-flex items-center gap-2 text-sm text-ink-2"><span className={`size-2 rounded-full ${token && agency.printify_shop_id ? "bg-ok" : "bg-warn"}`} />{token ? (agency.printify_shop_id ? "Connected" : "Pick a shop") : "Not connected"}</span>
@@ -155,7 +180,7 @@ export default async function Settings() {
         <SubmitButton className="btn-ghost justify-self-start" pending="Saving" done="Saved">Save Printify</SubmitButton>
       </form>
 
-      <section className="panel grid gap-5 p-5">
+      <section id="products" className="panel grid scroll-mt-6 gap-5 p-5">
         <div className="grid gap-1">
           <h2 className="h-section">Products you offer</h2>
           <p className="hint">Each product is a Printify blank, its colors and the placements you allow. Every business gets its artwork on each one.</p>

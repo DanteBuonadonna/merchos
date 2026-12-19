@@ -24,7 +24,7 @@ export async function acceptProposal(input: AcceptInput) {
   if (!input.agreeTerms || !input.logoAuthorized) throw new Error("Please accept the terms and confirm you may use the branding");
   if (!input.signerName.trim()) throw new Error("Type your name to sign");
 
-  const { data: designs } = await db.from("designs").select("*, template:product_templates(label)").eq("prospect_id", prop.prospect_id).neq("status", "qa_failed");
+  const { data: designs } = await db.from("designs").select("*, template:product_templates(label, price_overrides)").eq("prospect_id", prop.prospect_id).neq("status", "qa_failed");
   const byId = new Map((designs ?? []).map((d) => [d.id, d]));
   const lines = input.items.filter((i) => i.qty > 0).map((i) => {
     const d = byId.get(i.designId);
@@ -36,7 +36,7 @@ export async function acceptProposal(input: AcceptInput) {
   const totalQty = lines.reduce((s, l) => s + l.qty, 0);
   const pricing = pricingOf(prop.agency);
   if (totalQty < minOrder(pricing)) throw new Error(`Minimum order is ${minOrder(pricing)} pieces`);
-  const priced = lines.map((l) => ({ ...l, unit: priceFor(Number(l.d.unit_cost), pricing, totalQty) }));
+  const priced = lines.map((l) => ({ ...l, unit: priceFor(Number(l.d.unit_cost), pricing, totalQty, l.d.template?.price_overrides) }));
   const subtotal = priced.reduce((s, l) => s + l.unit * l.qty, 0);
 
   const { data: order, error } = await db.from("orders").insert({

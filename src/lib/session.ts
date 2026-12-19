@@ -18,6 +18,8 @@ export type Agency = {
   min_order_qty: number;
   printify_shop_id: string | null;
   credits_unlimited?: boolean;
+  onboarded?: boolean;
+  pricing_set?: boolean;
   plan?: string;
 };
 

@@ -5,14 +5,21 @@ import { flags } from "@/lib/env";
 import { creditBalance } from "@/lib/credits";
 import Logo from "@/components/Logo";
 import Nav from "@/components/Nav";
+import TourCard from "@/components/TourCard";
+import { tourStops } from "@/lib/tour";
+import { Suspense } from "react";
 
 export default async function DashLayout({ children }: { children: React.ReactNode }) {
   const { agency } = await requireAgency();
   const live = [flags.sendEmail && "email", flags.createInvoices && "invoices", flags.placeOrders && "orders"].filter(Boolean);
-  const [{ balance, used }, { count: ready }] = await Promise.all([
+  const db = admin();
+  const [{ balance, used }, { count: ready }, { data: exCampaign }, { data: exProspect }] = await Promise.all([
     creditBalance(agency.id),
-    admin().from("prospects").select("id", { count: "exact", head: true }).eq("agency_id", agency.id).eq("stage", "drafted"),
+    db.from("prospects").select("id", { count: "exact", head: true }).eq("agency_id", agency.id).eq("stage", "drafted"),
+    db.from("campaigns").select("id").eq("agency_id", agency.id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    db.from("prospects").select("id").eq("agency_id", agency.id).in("stage", ["drafted", "sent", "replied", "accepted", "paid"]).limit(1).maybeSingle(),
   ]);
+  const stops = tourStops({ campaignId: exCampaign?.id, prospectId: exProspect?.id });
 
   return (
     <div className="min-h-screen md:grid md:grid-cols-[232px_1fr]">
@@ -23,6 +30,9 @@ export default async function DashLayout({ children }: { children: React.ReactNo
         </div>
         <Nav counts={{ Outreach: ready ?? 0 }} />
         <div className="mt-auto hidden gap-3 md:grid">
+          <Link href="/dashboard/welcome" className={`rounded-md px-3 py-2 text-sm font-medium ${agency.onboarded ? "text-ink-3 hover:text-ink" : "bg-cyan-wash text-cyan-deep"}`}>
+            {agency.onboarded ? "Setup guide and tour" : "Finish setting up"}
+          </Link>
           <Link href="/dashboard/billing" className="grid gap-1 rounded-md border border-line p-3 hover:border-ink-3">
             <span className="text-xs text-ink-3">Credits</span>
             <span className="figure text-lg leading-none">{agency.credits_unlimited ? "Unlimited" : balance}</span>
@@ -35,7 +45,8 @@ export default async function DashLayout({ children }: { children: React.ReactNo
           <div className="truncate px-1 text-xs text-ink-3">{agency.name}</div>
         </div>
       </aside>
-      <main className="mx-auto w-full max-w-[1180px] px-4 py-6 md:px-10 md:py-10">{children}</main>
+      <main className="mx-auto w-full max-w-[1180px] px-4 py-6 pb-56 md:px-10 md:py-10 md:pb-10">{children}</main>
+      <Suspense><TourCard stops={stops} /></Suspense>
     </div>
   );
 }

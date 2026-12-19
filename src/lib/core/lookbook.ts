@@ -20,7 +20,7 @@ async function load(prospectId: string, agencyId?: string) {
   if (!p) throw new Error("Not found");
   const [{ data: assets }, { data: designs }, { data: prop }] = await Promise.all([
     db.from("assets").select("kind, storage_path").eq("prospect_id", prospectId).in("kind", ["mark_light", "feature_light"]),
-    db.from("designs").select("look, mockup_urls, unit_cost, variants, template:product_templates(label)").eq("prospect_id", prospectId).neq("status", "qa_failed").order("created_at"),
+    db.from("designs").select("look, mockup_urls, unit_cost, variants, template:product_templates(label, price_overrides)").eq("prospect_id", prospectId).neq("status", "qa_failed").order("created_at"),
     db.from("proposals").select("token").eq("prospect_id", prospectId).maybeSingle(),
   ]);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -121,7 +121,7 @@ export async function renderPdf({ p, assets, designs, token }: Loaded, art: (pat
     page.drawText(`Product ${i + 1} of ${designs.length}`, { x, y: H - 120, size: 9, font: body, color: SIGNAL });
     page.drawText(d.template.label, { x, y: H - 150, size: 24, font: head, color: INK });
     page.drawText(lookByKey(d.look)?.label ?? "", { x, y: H - 172, size: 12, font: body, color: MUTED });
-    const prices = tierPrices(Number(d.unit_cost), pricingOf(p.agency));
+    const prices = tierPrices(Number(d.unit_cost), pricingOf(p.agency), d.template.price_overrides);
     page.drawText("Per piece", { x, y: H - 210, size: 9, font: body, color: MUTED });
     prices.forEach((t, k) => {
       const ty = H - 236 - k * 24;

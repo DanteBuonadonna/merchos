@@ -27,7 +27,7 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
   const { data: p } = await db.from("prospects").select("*, business:businesses(*)").eq("id", id).eq("agency_id", agency.id).single();
   if (!p) notFound();
   const [{ data: designs }, { data: prop }, { data: msg }, { data: art }, { data: requests }] = await Promise.all([
-    db.from("designs").select("*, template:product_templates(label)").eq("prospect_id", id).order("created_at"),
+    db.from("designs").select("*, template:product_templates(label, price_overrides)").eq("prospect_id", id).order("created_at"),
     db.from("proposals").select("*").eq("prospect_id", id).maybeSingle(),
     db.from("outreach_messages").select("*").eq("prospect_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     db.from("assets").select("kind, storage_path").eq("prospect_id", id).in("kind", ["mark_light", "feature_light"]),
@@ -145,7 +145,7 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
                     <figcaption className="grid gap-1 border-t border-line p-3">
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="text-sm font-semibold">{d.template.label}</span>
-                        <span className="figure text-sm">{tierPrices(Number(d.unit_cost), pricing).map((t) => money(t.price)).join(" / ")}</span>
+                        <span className="figure text-sm">{tierPrices(Number(d.unit_cost), pricing, d.template.price_overrides).map((t) => money(t.price)).join(" / ")}</span>
                       </div>
                       <div className="flex justify-between text-xs text-ink-3"><span>{lookByKey(d.look)?.label ?? ""}</span><span>cost {money(Number(d.unit_cost))}</span></div>
                       {d.status === "qa_failed" && <p className="text-xs text-bad">Held back by the automatic check: {d.qa_note}</p>}

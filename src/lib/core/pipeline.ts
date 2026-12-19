@@ -6,7 +6,7 @@ import { llmJson, imageBlock } from "@/lib/adapters/llm";
 import { Printify } from "@/lib/adapters/printify";
 import { readSecret } from "@/lib/crypto";
 import { logUsage, PRICES, campaignSpend } from "@/lib/usage";
-import { pricingOf, priceAt } from "@/lib/core/quote";
+import { pricingOf, priceAt, tierPrices } from "@/lib/core/quote";
 import type { Agency } from "@/lib/session";
 import { lookByKey, isDarkColor, colorOf, type Look, type Placement } from "@/lib/catalog";
 import { makeNextArt, prepareArt } from "@/lib/core/art";
@@ -282,7 +282,7 @@ async function makeDesigns(agency: Agency, p: any) {
         asset_id: byKind.get(`${look.placements[0].art}_light`)?.id ?? null,
         printify_product_id: full.id, mockup_urls: mockups,
         variants: enabled.map((v) => ({ id: v.id, title: v.title, cost_cents: v.cost })),
-        unit_cost: cost, unit_price: priceAt(cost, pricing, pricing.tiers[0].margin),
+        unit_cost: cost, unit_price: tierPrices(cost, pricing, t.price_overrides)[0].price,
         uses_their_logo: !!p.brand?.logo_ok,
         status: qa ? "qa_failed" : "concept", qa_note: qa || null,
       });
@@ -334,7 +334,7 @@ async function checkMockup(agencyId: string, prospectId: string, mockupUrl: stri
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function draftOutreach(agency: Agency, p: any) {
   const db = admin();
-  const { data: designs } = await db.from("designs").select("*, template:product_templates(label)").eq("prospect_id", p.id).neq("status", "qa_failed");
+  const { data: designs } = await db.from("designs").select("*, template:product_templates(label, price_overrides)").eq("prospect_id", p.id).neq("status", "qa_failed");
   const token = randomBytes(18).toString("base64url");
   await db.from("proposals").upsert({
     agency_id: agency.id, prospect_id: p.id, token, qty_tiers: pricingOf(agency).tiers,
@@ -342,7 +342,7 @@ async function draftOutreach(agency: Agency, p: any) {
   const { data: prop } = await db.from("proposals").select("token").eq("prospect_id", p.id).single();
 
   const pr = pricingOf(agency);
-  const items = (designs ?? []).map((d) => `${d.template.label} from about $${priceAt(Number(d.unit_cost), pr, pr.tiers[pr.tiers.length - 1].margin).toFixed(0)} each`).join("; ");
+  const items = (designs ?? []).map((d) => `${d.template.label} from about $${tierPrices(Number(d.unit_cost), pr, d.template.price_overrides).at(-1)!.price.toFixed(0)} each`).join("; ");
   const draft = await llmJson<{ short_name: string; dm: string; subject: string; body: string }>(
     `You write first messages for a small local merch studio, as the owner, a real person. They must read like a person typed them, not like marketing.
 Rules for everything you write:

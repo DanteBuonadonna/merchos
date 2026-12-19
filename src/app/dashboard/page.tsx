@@ -1,11 +1,14 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requireAgency } from "@/lib/session";
 import { admin } from "@/lib/supabase/admin";
 import RunBar from "@/components/RunBar";
 import { money } from "@/lib/core/quote";
 
-export default async function Dashboard() {
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ tour?: string }> }) {
   const { agency } = await requireAgency();
+  // New accounts start in the setup guide (unless they're on the tour).
+  if (!agency.onboarded && !(await searchParams).tour) redirect("/dashboard/welcome");
   const db = admin();
   const [{ data: campaigns }, { data: prospects }, { data: orders }, { count: templates }, { data: requests }] = await Promise.all([
     db.from("campaigns").select("*").eq("agency_id", agency.id).order("created_at", { ascending: false }),
