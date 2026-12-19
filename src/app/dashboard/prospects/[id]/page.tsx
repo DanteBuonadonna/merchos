@@ -5,6 +5,7 @@ import { admin } from "@/lib/supabase/admin";
 import { env } from "@/lib/env";
 import { money } from "@/lib/core/quote";
 import EmailEditor from "@/components/EmailEditor";
+import { lookByKey } from "@/lib/catalog";
 
 export default async function Prospect({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -53,7 +54,7 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {d.mockup_urls[0] && <img src={d.mockup_urls[0]} alt={d.template.label} className="aspect-square w-full rounded-xl bg-neutral-100 object-cover" />}
                 <div className="mt-3 flex items-center justify-between">
-                  <b>{d.template.label}</b>
+                  <b>{d.template.label}{d.look ? `, ${(lookByKey(d.look)?.label ?? d.look).toLowerCase()}` : ""}</b>
                   <span className="text-sm">{money(Number(d.unit_price))} <span className="text-neutral-400">(cost {money(Number(d.unit_cost))})</span></span>
                 </div>
                 {!d.uses_their_logo && <p className="mt-1 text-xs text-amber-700">No printable logo found, so this uses a text version of their name.</p>}

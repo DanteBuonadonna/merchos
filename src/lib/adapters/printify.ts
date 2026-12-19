@@ -45,11 +45,11 @@ export class Printify {
       body: JSON.stringify({ file_name: fileName, contents: base64 }),
     });
   }
-  /** Creates an unpublished product; Printify renders mockups for it. */
+  /** Creates an unpublished product; Printify renders mockups for it. Each print area covers a set of variants. */
   createProduct(shopId: string, p: {
     title: string; description: string; blueprintId: number; providerId: number;
-    variantIds: number[]; priceCents: number; position: string;
-    image: { id: string; x: number; y: number; scale: number };
+    variantIds: number[]; priceCents: number;
+    printAreas: { variant_ids: number[]; placeholders: { position: string; images: { id: string; x: number; y: number; scale: number; angle: number }[] }[] }[];
   }) {
     return this.call<PfProduct>(`/shops/${shopId}/products.json`, {
       method: "POST",
@@ -59,10 +59,7 @@ export class Printify {
         blueprint_id: p.blueprintId,
         print_provider_id: p.providerId,
         variants: p.variantIds.slice(0, 100).map((id) => ({ id, price: p.priceCents, is_enabled: true })),
-        print_areas: [{
-          variant_ids: p.variantIds.slice(0, 100),
-          placeholders: [{ position: p.position, images: [{ id: p.image.id, x: p.image.x, y: p.image.y, scale: p.image.scale, angle: 0 }] }],
-        }],
+        print_areas: p.printAreas,
       }),
     });
   }

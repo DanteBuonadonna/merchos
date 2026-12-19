@@ -5,6 +5,13 @@ import { money, type Tier } from "@/lib/core/quote";
 import { termsText } from "@/lib/terms";
 import { TERMS_VERSION } from "@/lib/env";
 import AcceptForm from "@/components/AcceptForm";
+import { lookByKey } from "@/lib/catalog";
+
+const name = (d: { look: string | null; template: unknown }) => {
+  const base = (d.template as { label: string }).label;
+  const look = d.look ? lookByKey(d.look)?.label : null;
+  return look ? `${base}, ${look.toLowerCase()}` : base;
+};
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { robots: { index: false, follow: false } };
@@ -15,7 +22,7 @@ export default async function Proposal({ params }: { params: Promise<{ token: st
   const { data: prop } = await db.from("proposals").select("*, agency:agencies(*), prospect:prospects(business:businesses(name))").eq("token", token).single();
   if (!prop) notFound();
   await db.from("proposals").update({ view_count: prop.view_count + 1, last_viewed_at: new Date().toISOString() }).eq("id", prop.id);
-  const { data: designs } = await db.from("designs").select("id, mockup_urls, unit_price, variants, template:product_templates(label)").eq("prospect_id", prop.prospect_id).order("created_at");
+  const { data: designs } = await db.from("designs").select("id, look, mockup_urls, unit_price, variants, template:product_templates(label)").eq("prospect_id", prop.prospect_id).order("created_at");
   const a = prop.agency;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const bizName = (prop.prospect as any).business.name as string;
@@ -35,8 +42,8 @@ export default async function Proposal({ params }: { params: Promise<{ token: st
           {(designs ?? []).map((d) => (
             <figure key={d.id} className="card p-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={d.mockup_urls[0]} alt={(d.template as unknown as { label: string }).label} className="aspect-square w-full rounded-xl bg-neutral-100 object-cover" />
-              <figcaption className="mt-3 flex items-center justify-between"><b>{(d.template as unknown as { label: string }).label}</b><span>{money(Number(d.unit_price))} each</span></figcaption>
+              <img src={d.mockup_urls[0]} alt={name(d)} className="aspect-square w-full rounded-xl bg-neutral-100 object-cover" />
+              <figcaption className="mt-3 flex items-center justify-between"><b>{name(d)}</b><span>{money(Number(d.unit_price))} each</span></figcaption>
             </figure>
           ))}
         </section>
@@ -54,7 +61,7 @@ export default async function Proposal({ params }: { params: Promise<{ token: st
             token={token}
             minQty={a.min_order_qty}
             tiers={tiers}
-            designs={(designs ?? []).map((d) => ({ id: d.id, label: (d.template as unknown as { label: string }).label, unitPrice: Number(d.unit_price), variants: d.variants }))}
+            designs={(designs ?? []).map((d) => ({ id: d.id, label: name(d), unitPrice: Number(d.unit_price), variants: d.variants }))}
             terms={termsText(a.name)}
             termsVersion={TERMS_VERSION}
           />

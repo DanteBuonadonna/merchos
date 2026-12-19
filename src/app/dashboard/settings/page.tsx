@@ -4,6 +4,7 @@ import { admin } from "@/lib/supabase/admin";
 import { readSecret, saveSecret } from "@/lib/crypto";
 import { Printify } from "@/lib/adapters/printify";
 import TemplateBuilder from "@/components/TemplateBuilder";
+import { lookByKey } from "@/lib/catalog";
 
 async function saveAgency(form: FormData) {
   "use server";
@@ -86,11 +87,11 @@ export default async function Settings() {
 
       <section className="card grid gap-4">
         <h2 className="text-lg font-bold">Products you offer</h2>
-        <p className="text-sm text-neutral-600">Each product is a Printify blank with colors and a logo position. Use embroidery providers for hoodies, crewnecks and hats.</p>
+        <p className="text-sm text-neutral-600">Each product is a Printify blank, its colors and the looks you allow. The app puts every business&apos;s logo on each one.</p>
         <ul className="grid gap-2">
-          {(templates ?? []).map((t) => (
+          {(templates ?? []).filter((t) => t.looks?.length && t.dark_garment === null).map((t) => (
             <li key={t.id} className="flex items-center justify-between rounded-xl border border-neutral-200 px-3 py-2">
-              <span><b>{t.label}</b> <span className="text-sm text-neutral-500">· {t.variant_ids.length} variants · {t.position} · {t.dark_garment ? "light ink" : "dark ink"}</span></span>
+              <span><b>{t.label}</b> <span className="text-sm text-neutral-500">· {t.variant_ids.length} variants · {(t.looks ?? []).map((k: string) => lookByKey(k)?.label ?? k).join(", ")}</span></span>
               <form action={removeTemplate}><input type="hidden" name="id" value={t.id} /><button className="text-sm font-semibold text-red-700">Remove</button></form>
             </li>
           ))}
