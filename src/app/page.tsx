@@ -57,7 +57,7 @@ export default function Home() {
           <div className="flex w-max gap-6 [animation:marquee_40s_linear_infinite] motion-reduce:[animation:none]">
             {[...DEMO_BRANDS, ...DEMO_BRANDS].map((b, i) => (
               <div key={i} className="flex items-center gap-3 rounded-lg bg-white/5 px-4 py-3">
-                <Emblem b={b} id={`mq-${i}`} className="size-12" />
+                <span className="grid size-14 place-items-center rounded-full bg-white p-1"><Emblem b={b} id={`mq-${i}`} className="size-full" /></span>
                 <span className="text-sm text-white/70">{b.name}</span>
               </div>
             ))}

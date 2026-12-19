@@ -52,7 +52,6 @@ export function Tee({ children, color = "#ffffff" }: { children: React.ReactNode
       <svg viewBox="0 0 400 400" className="absolute inset-0 h-full w-full" aria-hidden>
         <path d="M128 52l44-16c8 16 20 24 28 24s20-8 28-24l44 16 70 54-34 50-34-20v218H126V136l-34 20-34-50z" fill={color} stroke="#d3d8de" strokeWidth="2" strokeLinejoin="round" />
         <path d="M172 36c8 18 18 26 28 26s20-8 28-26" fill="none" stroke="#c4cad1" strokeWidth="3" />
-        <path d="M126 136v218h148V136" fill="none" stroke="#000" strokeOpacity="0.03" strokeWidth="30" />
       </svg>
       <div className="absolute top-[30%] left-1/2 w-[34%] -translate-x-1/2">{children}</div>
     </div>
