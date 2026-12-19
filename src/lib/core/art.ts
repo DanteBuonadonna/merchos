@@ -1,8 +1,8 @@
 import sharp from "sharp";
 import { admin } from "@/lib/supabase/admin";
 import { llmJson, imageBlock } from "@/lib/adapters/llm";
-import { generateImage } from "@/lib/adapters/gemini";
-import { cutOutBackground, isSingleInk, prepareLogo, recolor } from "@/lib/adapters/artwork";
+import { generateImage, DRAFT_MODELS, BEST_MODELS } from "@/lib/adapters/gemini";
+import { cutOutBackground, isSingleInk, prepareLogo, recolor, lightenDarkInks } from "@/lib/adapters/artwork";
 import { logUsage, PRICES } from "@/lib/usage";
 import type { Agency } from "@/lib/session";
 
@@ -79,8 +79,9 @@ async function makeChecked(agencyId: string, prospectId: string, prompt: string,
   let raw: Buffer | null = null;
   let note = "";
   for (let attempt = 0; attempt < 2; attempt++) {
-    raw = await generateImage(prompt + note, refs);
-    await logUsage(agencyId, "google", "image_generation", PRICES.image_generation, prospectId);
+    // First draft on the cheaper model; a redraw (after a failed proofread) uses the best one.
+    raw = await generateImage(prompt + note, refs, attempt === 0 ? DRAFT_MODELS : BEST_MODELS);
+    await logUsage(agencyId, "google", attempt === 0 ? "image_draft" : "image_generation", attempt === 0 ? PRICES.image_draft : PRICES.image_generation, prospectId);
     const check = await proofread(agencyId, prospectId, raw, texts);
     if (check.text_correct && check.print_ready) return { raw, warning: "" };
     warning = check.problems;
@@ -145,22 +146,11 @@ export async function makeNextArt(agency: Agency, p: any): Promise<boolean> {
     await db.storage.from("assets").upload(`${agency.id}/${p.id}/raw-${next}.png`, raw, { contentType: "image/png", upsert: true });
     print = await cutOutBackground(raw);
   } else {
-    // Version for dark garments: recolor one-ink art, otherwise have the model re-ink the approved artwork.
+    // Version for dark garments, made in code (no AI cost): one-ink art is recolored whole,
+    // multi-ink art keeps its colors with dark inks swapped for a light ink.
     const { data: lightPrint } = await db.storage.from("assets").download(`${agency.id}/${p.id}/${base}_light.png`);
     const light = Buffer.from(await lightPrint!.arrayBuffer());
-    if (await isSingleInk(light)) {
-      print = await recolor(light, LIGHT_INK);
-    } else {
-      const { data: rawLight } = await db.storage.from("assets").download(`${agency.id}/${p.id}/raw-${base}_light.png`);
-      const ref = Buffer.from(await rawLight!.arrayBuffer());
-      const { raw, warning } = await makeChecked(
-        agency.id, p.id,
-        `Recreate this exact artwork for printing on a black t-shirt: identical layout, lettering, spelling and illustration. Change black and very dark inks to off-white ${LIGHT_INK}; keep accent colors, brightened slightly so they read on black. Place it on a plain solid pure-black background. No shirt, no mockup, no shadows, no gradients.`,
-        brief.texts, [{ data: ref, mime: "image/png" }],
-      );
-      if (warning) warnings[next] = warning;
-      print = await cutOutBackground(raw);
-    }
+    print = (await isSingleInk(light)) ? await recolor(light, LIGHT_INK) : await lightenDarkInks(light, LIGHT_INK);
   }
 
   await db.storage.from("assets").upload(`${agency.id}/${p.id}/${next}.png`, print, { contentType: "image/png", upsert: true });

@@ -14,6 +14,7 @@ export const env = {
   llmModel: process.env.LLM_MODEL ?? "claude-haiku-5-5",
   geminiKey: process.env.GEMINI_API_KEY ?? "",
   imageModel: process.env.IMAGE_MODEL ?? "gemini-nano-banana-3",
+  imageDraftModel: process.env.IMAGE_DRAFT_MODEL ?? "gemini-nano-banana-2.1",
   stripeSecret: process.env.STRIPE_SECRET_KEY ?? "",
   stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? "",
   encryptionKey: process.env.ENCRYPTION_KEY ?? "",

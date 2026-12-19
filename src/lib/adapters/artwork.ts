@@ -134,3 +134,18 @@ export async function isSingleInk(png: Buffer) {
   const top = Math.max(...buckets.values());
   return top / total > 0.85;
 }
+
+/**
+ * Makes the dark-garment version of approved artwork without AI: dark inks (outlines, black and
+ * navy lettering) become a light ink, everything else keeps its color. Free and exact.
+ */
+export async function lightenDarkInks(png: Buffer, hex = "#F4F1EA", threshold = 0.38) {
+  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 10) continue;
+    const lum = (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / 255;
+    if (lum < threshold) { data[i] = r; data[i + 1] = g; data[i + 2] = b; }
+  }
+  return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
+}

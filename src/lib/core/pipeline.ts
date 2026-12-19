@@ -44,11 +44,15 @@ export async function advance(agency: Agency, prospectId: string) {
   try {
     switch (p.stage) {
       case "found": {
-        const site = biz.website ? await crawlSite(biz.website) : null;
+        // Some businesses list a Facebook or Instagram page as their website.
+        const social = /facebook\.com|instagram\.com/i.test(biz.website ?? "");
+        const site = biz.website && !social ? await crawlSite(biz.website) : null;
         await db.from("businesses").update({
           email: site?.emails[0] ?? null,
           email_source: site?.emails[0] ? "website" : null,
-          instagram: site?.instagram ?? null,
+          instagram: site?.instagram ?? (/instagram\.com/i.test(biz.website ?? "") ? biz.website : null),
+          facebook: site?.facebook ?? (/facebook\.com/i.test(biz.website ?? "") ? biz.website : null),
+          contact_url: site?.contactUrl ?? null,
           logo_url: site?.logoCandidates[0] ?? null,
           site_text: site?.text ?? null,
         }).eq("id", biz.id);
@@ -87,10 +91,16 @@ hook (one specific, true and flattering detail from the website text to open an 
         );
         await logUsage(agency.id, "anthropic", "brand_analysis", PRICES.llm_call, prospectId);
         const merged = { ...(p.brand ?? {}), ...brand };
-        const skip = !brand.fit || brand.franchise;
+        // Only spend on artwork for businesses we can actually reach online (unless you chose "design anyway").
+        const { data: fresh } = await db.from("businesses").select("email, instagram, facebook, contact_url").eq("id", biz.id).single();
+        const reachable = !!(fresh?.email || fresh?.instagram || fresh?.facebook || fresh?.contact_url);
+        const unreachable = !reachable && !p.brand?.force_design;
+        const skip = !brand.fit || brand.franchise || unreachable;
         await db.from("prospects").update({
           brand: merged, stage: skip ? "skipped" : "analyzed", qualified: !skip,
-          skip_reason: skip ? (brand.franchise ? "Franchise" : brand.reason) : null,
+          skip_reason: skip
+            ? (brand.franchise ? "Franchise" : !brand.fit ? brand.reason : "No way to reach them online (no email, Instagram, Facebook or contact form)")
+            : null,
         }).eq("id", prospectId);
         return skip ? "skipped" : "analyzed";
       }

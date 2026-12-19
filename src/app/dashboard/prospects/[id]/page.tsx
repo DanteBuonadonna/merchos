@@ -25,6 +25,11 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
   const b = p.business;
   const brand = p.brand ?? {};
 
+  async function designAnyway() {
+    "use server";
+    await admin().from("prospects").update({ stage: "enriched", skip_reason: null, qualified: null, brand: { ...(p.brand ?? {}), force_design: true } }).eq("id", id).eq("agency_id", agency.id);
+  }
+
   async function doNotContact() {
     "use server";
     await admin().from("businesses").update({ do_not_contact: true }).eq("id", b.id).eq("agency_id", agency.id);
@@ -40,12 +45,22 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
         <div className="flex flex-wrap gap-2 text-sm">
           <span className="pill">{b.rating} stars · {b.review_count} reviews</span>
           {b.website && <a className="pill underline" href={b.website} target="_blank">Website</a>}
+          {b.email && <span className="pill">{b.email}</span>}
           {b.instagram && <a className="pill underline" href={b.instagram} target="_blank">Instagram</a>}
+          {b.facebook && <a className="pill underline" href={b.facebook} target="_blank">Facebook</a>}
+          {b.contact_url && <a className="pill underline" href={b.contact_url} target="_blank">Contact form</a>}
           {b.phone && <span className="pill">{b.phone}</span>}
           {b.do_not_contact && <span className="pill bg-red-100 text-red-700">Do not contact</span>}
         </div>
         {brand.vibe && <p className="text-sm"><b>Brand:</b> {brand.vibe}. <b>Customers:</b> {brand.audience}</p>}
-        {p.skip_reason && <p className="text-sm text-amber-700">Skipped: {p.skip_reason}</p>}
+        {p.skip_reason && (
+          <div className="flex flex-wrap items-center gap-3 text-sm text-amber-700">
+            <span>Skipped: {p.skip_reason}</span>
+            {p.skip_reason.startsWith("No way to reach") && (
+              <form action={designAnyway}><button className="btn-ghost">Design anyway (I&apos;ll walk in or call)</button></form>
+            )}
+          </div>
+        )}
         {p.error && <p className="text-sm text-red-600">Last error: {p.error}</p>}
       </div>
 

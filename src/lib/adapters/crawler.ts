@@ -23,6 +23,8 @@ async function get(url: string, ms = 10000) {
 export type SiteInfo = {
   emails: string[];
   instagram?: string;
+  facebook?: string;
+  contactUrl?: string;
   logoCandidates: string[];
   text: string;
   themeColor?: string;
@@ -51,6 +53,20 @@ function parse(html: string, base: string): SiteInfo {
     if (h && !instagram && !/\/p\/|\/reel\//.test(h)) instagram = h;
   });
 
+  let facebook: string | undefined;
+  $('a[href*="facebook.com/"]').each((_, a) => {
+    const h = $(a).attr("href");
+    if (h && !facebook && !/sharer|share\.php|\/plugins\//.test(h)) facebook = h;
+  });
+  // A contact page or a form on this page counts as a way to reach them.
+  let contactUrl: string | undefined;
+  $("a").each((_, a) => {
+    const h = $(a).attr("href") ?? "";
+    const txt = $(a).text().toLowerCase();
+    if (!contactUrl && (/contact/i.test(h) || /contact us|get in touch/.test(txt))) contactUrl = abs(h);
+  });
+  if (!contactUrl && $("form textarea").length) contactUrl = base;
+
   // Logo candidates, best first: <img> that says "logo", header images, then icons and og:image.
   const logos: string[] = [];
   const push = (u?: string) => { const a = abs(u); if (a && !logos.includes(a)) logos.push(a); };
@@ -69,6 +85,8 @@ function parse(html: string, base: string): SiteInfo {
   return {
     emails: [...emails].filter((e) => !JUNK_EMAIL.test(e)),
     instagram,
+    facebook,
+    contactUrl,
     logoCandidates: logos.filter((u) => !/\.(ico)(\?|$)/i.test(u)),
     text: `${title}. ${desc}. ${bodyText}`.slice(0, 3000),
     themeColor: $('meta[name="theme-color"]').attr("content"),
@@ -87,6 +105,8 @@ export async function crawlSite(website: string): Promise<SiteInfo | null> {
       const more = parse(page.html, page.finalUrl);
       info.emails.push(...more.emails);
       info.instagram ??= more.instagram;
+      info.facebook ??= more.facebook;
+      if (more.contactUrl || page.html.includes("<textarea")) info.contactUrl ??= page.finalUrl;
       if (info.emails.length) break;
     }
   }

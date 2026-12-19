@@ -1,13 +1,16 @@
 import { env } from "@/lib/env";
 
 // Google Gemini image generation ("Nano Banana"). Docs: ai.google.dev/gemini-api/docs/image-generation
-const MODELS = [env.imageModel, "gemini-3-pro-image", "gemini-3.1-flash-image"].filter(Boolean);
+/** Best quality, used for redraws. */
+export const BEST_MODELS = [env.imageModel, "gemini-3-pro-image", "gemini-3.1-flash-image"].filter(Boolean);
+/** Cheaper and faster, used for first drafts. */
+export const DRAFT_MODELS = [env.imageDraftModel, "gemini-3.1-flash-image", ...BEST_MODELS].filter(Boolean);
 
 /** Generates one image from a prompt, optionally guided by reference images (PNG/JPEG buffers). */
-export async function generateImage(prompt: string, refs: { data: Buffer; mime: string }[] = []): Promise<Buffer> {
+export async function generateImage(prompt: string, refs: { data: Buffer; mime: string }[] = [], models: string[] = BEST_MODELS): Promise<Buffer> {
   if (!env.geminiKey) throw new Error("GEMINI_API_KEY is not set");
   let lastErr = "";
-  for (const model of [...new Set(MODELS)]) {
+  for (const model of [...new Set(models)]) {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": env.geminiKey },
