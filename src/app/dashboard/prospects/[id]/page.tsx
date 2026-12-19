@@ -7,6 +7,9 @@ import { env } from "@/lib/env";
 import { money } from "@/lib/core/quote";
 import { lookByKey } from "@/lib/catalog";
 import { redoArtwork } from "@/lib/core/reset";
+import { acceptCandidate, type ArtKind } from "@/lib/core/art";
+import ArtEditor from "@/components/ArtEditor";
+import RebuildButton from "@/components/RebuildButton";
 import { channelsFor, shortMessage, phoneScript } from "@/lib/core/contact";
 import { town } from "@/lib/ui";
 import EmailEditor from "@/components/EmailEditor";
@@ -23,11 +26,12 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
   const db = admin();
   const { data: p } = await db.from("prospects").select("*, business:businesses(*)").eq("id", id).eq("agency_id", agency.id).single();
   if (!p) notFound();
-  const [{ data: designs }, { data: prop }, { data: msg }, { data: art }] = await Promise.all([
+  const [{ data: designs }, { data: prop }, { data: msg }, { data: art }, { data: requests }] = await Promise.all([
     db.from("designs").select("*, template:product_templates(label)").eq("prospect_id", id).order("created_at"),
     db.from("proposals").select("*").eq("prospect_id", id).maybeSingle(),
     db.from("outreach_messages").select("*").eq("prospect_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     db.from("assets").select("kind, storage_path").eq("prospect_id", id).in("kind", ["mark_light", "feature_light"]),
+    db.from("change_requests").select("id, notes, name, files, created_at").eq("prospect_id", id).eq("status", "open").order("created_at"),
   ]);
   const artUrl = (path: string) => `${env.supabaseUrl}/storage/v1/object/public/assets/${path}`;
   const warnings: Record<string, string> = p.brand?.art_warnings ?? {};
@@ -49,6 +53,29 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
     "use server";
     await redoArtwork(agency.id, [id]);
     revalidatePath(`/dashboard/prospects/${id}`);
+  }
+  async function applyVersion(kind: string) {
+    "use server";
+    const { agency } = await requireAgency();
+    const { data: cur } = await admin().from("prospects").select("*").eq("id", id).eq("agency_id", agency.id).single();
+    if (cur) await acceptCandidate(agency, cur, kind as ArtKind);
+    revalidatePath(`/dashboard/prospects/${id}`);
+  }
+  async function discardVersion(kind: string) {
+    "use server";
+    const { agency } = await requireAgency();
+    const { data: cur } = await admin().from("prospects").select("brand").eq("id", id).eq("agency_id", agency.id).single();
+    if (!cur) return;
+    const brand = { ...(cur.brand ?? {}) };
+    if (brand.candidates) delete brand.candidates[kind];
+    await admin().from("prospects").update({ brand }).eq("id", id);
+    revalidatePath(`/dashboard/prospects/${id}`);
+  }
+  async function closeRequest(requestId: string, status: "done" | "dismissed") {
+    "use server";
+    const { agency } = await requireAgency();
+    await admin().from("change_requests").update({ status }).eq("id", requestId).eq("agency_id", agency.id);
+    revalidatePath("/dashboard", "layout");
   }
   async function doNotContact() {
     "use server";
@@ -126,6 +153,28 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
                 ))}
               </div>
               {((brand.design_notes ?? []) as string[]).map((n) => <p key={n} className="text-xs text-warn">{n}</p>)}
+            </section>
+          )}
+
+          {!!art?.length && (
+            <section id="changes" className="grid gap-4">
+              <div className="grid gap-1">
+                <h2 className="h-section">Changes {!!requests?.length && <span className="font-normal text-warn">{requests.length} from the business</span>}</h2>
+                <p className="hint">Describe a change and attach their logo or examples. You&apos;ll see the new version next to the current one before anything changes.</p>
+              </div>
+              {p.stage === "art_ready" && !p.error && <RebuildButton prospectId={id} />}
+              <ArtEditor
+                prospectId={id}
+                arts={(["mark_light", "feature_light"] as const).map((k) => {
+                  const cur = art.find((a) => a.kind === k);
+                  const cand = brand.candidates?.[k];
+                  return { kind: k, label: ART_LABEL[k], current: cur ? artUrl(cur.storage_path) : undefined, candidate: cand ? { url: artUrl(cand.print), instructions: cand.instructions } : undefined };
+                })}
+                requests={(requests ?? []).map((r) => ({ ...r, files: (r.files as string[]).map((path) => ({ path, url: artUrl(path) })) }))}
+                applyVersion={applyVersion}
+                discardVersion={discardVersion}
+                closeRequest={closeRequest}
+              />
             </section>
           )}
 

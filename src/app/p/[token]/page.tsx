@@ -5,6 +5,7 @@ import { money, type Tier } from "@/lib/core/quote";
 import { termsText } from "@/lib/terms";
 import { TERMS_VERSION } from "@/lib/env";
 import AcceptForm from "@/components/AcceptForm";
+import ChangeRequestForm from "@/components/ChangeRequestForm";
 import { lookByKey } from "@/lib/catalog";
 
 const name = (d: { look: string | null; template: unknown }) => {
@@ -72,6 +73,8 @@ export default async function Proposal({ params }: { params: Promise<{ token: st
           </div>
           <p className="text-sm text-ink-3">Minimum order {a.min_order_qty} pieces in total.</p>
         </section>
+
+        <ChangeRequestForm token={token} />
 
         {prop.status === "open" ? (
           <AcceptForm

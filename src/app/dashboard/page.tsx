@@ -7,11 +7,12 @@ import { money } from "@/lib/core/quote";
 export default async function Dashboard() {
   const { agency } = await requireAgency();
   const db = admin();
-  const [{ data: campaigns }, { data: prospects }, { data: orders }, { count: templates }] = await Promise.all([
+  const [{ data: campaigns }, { data: prospects }, { data: orders }, { count: templates }, { data: requests }] = await Promise.all([
     db.from("campaigns").select("*").eq("agency_id", agency.id).order("created_at", { ascending: false }),
     db.from("prospects").select("campaign_id, stage").eq("agency_id", agency.id),
     db.from("orders").select("subtotal, status").eq("agency_id", agency.id),
     db.from("product_templates").select("id", { count: "exact", head: true }).eq("agency_id", agency.id).eq("active", true),
+    db.from("change_requests").select("id, prospect_id, notes, prospect:prospects(business:businesses(name))").eq("agency_id", agency.id).eq("status", "open").order("created_at"),
   ]);
   const all = (prospects ?? []).map((p) => p.stage);
   const revenue = (orders ?? []).filter((o) => o.status === "paid" || o.status === "in_production" || o.status === "shipped").reduce((s, o) => s + Number(o.subtotal), 0);
@@ -32,6 +33,21 @@ export default async function Dashboard() {
           <p className="text-sm">Before your first run: {missing.join(", ")}.</p>
           <Link href="/dashboard/settings" className="btn-ghost btn-sm">Open settings</Link>
         </div>
+      )}
+
+      {!!requests?.length && (
+        <section className="panel grid gap-3 border-l-4 border-l-warn p-4">
+          <h2 className="h-section">{requests.length} change {requests.length === 1 ? "request" : "requests"} from businesses</h2>
+          <ul className="grid gap-2">
+            {requests.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-3 text-sm">
+                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                <span><span className="font-semibold">{(r.prospect as any)?.business?.name}</span> <span className="text-ink-2">{r.notes.slice(0, 90)}{r.notes.length > 90 ? "…" : ""}</span></span>
+                <Link href={`/dashboard/prospects/${r.prospect_id}#changes`} className="btn-ghost btn-sm">Open</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {!!all.length && <RunBar stages={all} />}

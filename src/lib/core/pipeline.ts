@@ -9,7 +9,7 @@ import { logUsage, PRICES, campaignSpend } from "@/lib/usage";
 import { unitPrice, tiersFor } from "@/lib/core/quote";
 import type { Agency } from "@/lib/session";
 import { lookByKey, isDarkColor, colorOf, type Look, type Placement } from "@/lib/catalog";
-import { makeNextArt } from "@/lib/core/art";
+import { makeNextArt, prepareArt } from "@/lib/core/art";
 import { inkMask, paintMask } from "@/lib/adapters/artwork";
 
 export type Brand = {
@@ -36,7 +36,7 @@ async function load(prospectId: string, agencyId: string) {
 }
 
 /** Runs the next step for one prospect. Call repeatedly until stage is "drafted". */
-export async function advance(agency: Agency, prospectId: string) {
+export async function advance(agency: Agency, prospectId: string, opts: { prepOnly?: boolean } = {}) {
   const db = admin();
   const p = await load(prospectId, agency.id);
   const biz = p.business;
@@ -108,6 +108,11 @@ hook (one specific, true and flattering detail from the website text to open an 
       }
 
       case "analyzed": {
+        // Overnight mode stops here: briefs written, images left for the half-price batch.
+        if (opts.prepOnly) {
+          if (!p.brand?.art_briefs || p.brand?.logo_ok === undefined) await prepareArt(agency, p);
+          return "prepared";
+        }
         const done = await makeNextArt(agency, p);
         if (done) await db.from("prospects").update({ stage: "art_ready", error: null }).eq("id", prospectId);
         return done ? "art_ready" : "making art";
@@ -153,6 +158,7 @@ async function makeDesigns(agency: Agency, p: any) {
 
   const margin = Number(p.campaign.margin ?? agency.default_margin);
   const notes: string[] = [];
+  const checked = new Set<string>();
   await db.from("designs").delete().eq("prospect_id", p.id); // a retried step starts clean
 
   // Artwork made in the art step, uploaded to Printify on first use.
@@ -263,7 +269,13 @@ async function makeDesigns(agency: Agency, p: any) {
 
       // The software checks its own work: Claude compares the product photo with the artwork.
       const artAsset = byKind.get(`${look.placements.find((pl) => pl.art === "feature")?.art ?? "mark"}_light`);
-      const qa = await checkMockup(agency.id, p.id, mockups[0], artAsset?.storage_path, `${t.label}, ${look.label}`);
+      // One check per placement style is enough (a tee and a hoodie with the same left-chest print
+      // look alike); patch hats are always checked because the patch changes everything.
+      const checkKey = `${look.key}|${onPatch}`;
+      const qa = onPatch || !checked.has(checkKey)
+        ? await checkMockup(agency.id, p.id, mockups[0], artAsset?.storage_path, `${t.label}, ${look.label}`)
+        : "";
+      checked.add(checkKey);
 
       await db.from("designs").insert({
         agency_id: agency.id, prospect_id: p.id, template_id: t.id, look: look.key,

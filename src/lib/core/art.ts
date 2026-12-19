@@ -1,8 +1,8 @@
 import sharp from "sharp";
 import { admin } from "@/lib/supabase/admin";
 import { llmJson, imageBlock } from "@/lib/adapters/llm";
-import { generateImage, DRAFT_MODELS, BEST_MODELS } from "@/lib/adapters/gemini";
-import { cutOutBackground, prepareLogo, inkMask, paintMask, ensureContrast } from "@/lib/adapters/artwork";
+import { generateImage, DRAFT_MODELS } from "@/lib/adapters/gemini";
+import { cutOutBackground, prepareLogo, inkMask, paintMask } from "@/lib/adapters/artwork";
 import { logUsage, PRICES } from "@/lib/usage";
 import type { Agency } from "@/lib/session";
 import { chargeCredit } from "@/lib/credits";
@@ -14,7 +14,6 @@ type Brief = { prompt: string; texts: string[] };
 type Briefs = { mark: Brief; feature: Brief };
 
 const FLAT = "Flat screen-print merch artwork only, centered on a plain solid pure-white background. No shirt, no mockup, no frame, no shadows, no gradients, no paper texture, no photo effects. Clean vector-style edges.";
-const LIGHT_INK = "#F4F1EA";
 
 function contrastWithWhite(hex: string) {
   const c = [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
@@ -59,7 +58,7 @@ Write both prompts. Each prompt must describe composition, lettering style, the 
 }
 
 /** Claude looks at the artwork and checks every required word is spelled exactly and it is print-ready. */
-async function proofread(agencyId: string, prospectId: string, png: Buffer, texts: string[]) {
+export async function proofread(agencyId: string, prospectId: string, png: Buffer, texts: string[]) {
   const small = await sharp(png).resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true }).png().toBuffer();
   const r = await llmJson<{ text_correct: boolean; print_ready: boolean; problems: string }>(
     "You proofread merch artwork before it is printed. Be strict about spelling: every letter must match.",
@@ -88,9 +87,9 @@ async function makeChecked(agencyId: string, prospectId: string, prompt: string,
   let raw: Buffer | null = null;
   let note = "";
   for (let attempt = 0; attempt < 2; attempt++) {
-    // First draft on the cheaper model; a redraw (after a failed proofread) uses the best one.
-    raw = await generateImage(prompt + note, refs, attempt === 0 ? DRAFT_MODELS : BEST_MODELS);
-    await logUsage(agencyId, "google", attempt === 0 ? "image_draft" : "image_generation", attempt === 0 ? PRICES.image_draft : PRICES.image_generation, prospectId);
+    // Both attempts on the fast, low-cost model; a redraw gets told what went wrong.
+    raw = await generateImage(prompt + note, refs, DRAFT_MODELS);
+    await logUsage(agencyId, "google", "image_draft", PRICES.image_draft, prospectId);
     const check = await proofread(agencyId, prospectId, raw, texts);
     if (check.text_correct && check.print_ready) return { raw, warning: "" };
     warning = check.problems;
@@ -99,17 +98,14 @@ async function makeChecked(agencyId: string, prospectId: string, prompt: string,
   return { raw: raw!, warning };
 }
 
-/**
- * Makes the next missing artwork for a prospect. Call repeatedly; returns true once all four exist.
- * One image per call keeps each request well inside the hosting time limit.
- */
+type Ref = { data: Buffer; mime: string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function makeNextArt(agency: Agency, p: any): Promise<boolean> {
+type Prospect = any;
+
+/** Logo check, credit and art briefs: everything before the images. Returns the updated brand. */
+export async function prepareArt(agency: Agency, p: Prospect) {
   const db = admin();
   const brand = { ...(p.brand ?? {}) };
-  const save = (patch: Record<string, unknown>) => db.from("prospects").update({ brand: { ...brand, ...patch } }).eq("id", p.id);
-
-  // Is their logo clean enough to build the mark from?
   if (brand.logo_ok === undefined) {
     let ok = false;
     for (const url of (brand.logo_candidates ?? []).slice(0, 4)) {
@@ -126,74 +122,152 @@ export async function makeNextArt(agency: Agency, p: any): Promise<boolean> {
     }
     brand.logo_ok = ok;
   }
-
   if (!brand.art_briefs) {
     // The costly part starts here, so this is where a credit is taken (again on a redo).
     await chargeCredit(agency, p.id, brand.redo_count ? "redo" : "design");
     brand.art_briefs = await writeBriefs(agency, p, !!brand.logo_ok);
-    await save({});
+  }
+  await db.from("prospects").update({ brand }).eq("id", p.id);
+  p.brand = brand;
+  return brand;
+}
+
+/** The exact image request for one artwork: prompt, words to proofread, reference images. */
+export async function artRequest(agency: Agency, p: Prospect, kind: ArtKind) {
+  const brand = p.brand ?? {};
+  const base = kind.split("_")[0] as "mark" | "feature";
+  const brief = (brand.art_briefs as Briefs)[base];
+  const refs: Ref[] = [];
+  if (base === "mark" && brand.logo_ok) {
+    const { data } = await admin().storage.from("assets").download(`${agency.id}/${p.id}/logo.png`);
+    if (data) refs.push({ data: await sharp(Buffer.from(await data.arrayBuffer())).flatten({ background: "#ffffff" }).png().toBuffer(), mime: "image/png" });
+  }
+  const extra = base === "mark" ? "\nOne solid ink color on white. Ink only: no filled shapes behind the text, no shading, no outlines-within-outlines." : "";
+  return { prompt: `${brief.prompt}\n${FLAT}${extra}`, texts: brief.texts, refs };
+}
+
+/** Turns a raw drawing into print-ready art (one solid ink for marks, cut-out for features). */
+async function toPrint(raw: Buffer, base: "mark" | "feature") {
+  if (base === "mark") {
+    // The mark is always a single solid ink, painted by the app: crisp, no fills, never invisible.
+    const { mask, inkColor } = await inkMask(raw);
+    const ink = contrastWithWhite(inkColor) >= 3 ? inkColor : "#141414";
+    return { print: await paintMask(mask, ink), ink };
+  }
+  return { print: await cutOutBackground(raw, 3600), ink: undefined };
+}
+
+/** Stores a finished artwork (raw + print) as the business's current version of that kind. */
+async function storeArt(agency: Agency, p: Prospect, kind: ArtKind, raw: Buffer, warning: string) {
+  const db = admin();
+  const base = kind.split("_")[0] as "mark" | "feature";
+  // Every version gets new file names, so browsers and the CDN never show an older one.
+  const stamp = Date.now();
+  const rawPath = `${agency.id}/${p.id}/raw-${kind}-${stamp}.png`;
+  const printPath = `${agency.id}/${p.id}/${kind}-${stamp}.png`;
+  const { print, ink } = await toPrint(raw, base);
+  await db.storage.from("assets").upload(rawPath, raw, { contentType: "image/png", upsert: true });
+  await db.storage.from("assets").upload(printPath, print, { contentType: "image/png", upsert: true });
+  const meta = await sharp(print).metadata();
+  await db.from("assets").delete().eq("prospect_id", p.id).eq("kind", kind);
+  await db.from("assets").insert({ agency_id: agency.id, prospect_id: p.id, kind, storage_path: printPath, width: meta.width, height: meta.height });
+  const { data: cur } = await db.from("prospects").select("brand").eq("id", p.id).single();
+  const brand = { ...(cur?.brand ?? {}) };
+  brand[`raw_${base}`] = rawPath;
+  if (ink) brand.mark_ink = ink;
+  brand.art_warnings = { ...(brand.art_warnings ?? {}), [kind]: warning || undefined };
+  if (brand.pending) { delete brand.pending[kind]; }
+  await db.from("prospects").update({ brand }).eq("id", p.id);
+  p.brand = brand;
+}
+
+/**
+ * Makes the next missing artwork for a prospect. Call repeatedly; returns true once all exist.
+ * One image per call keeps each request well inside the hosting time limit.
+ * Artwork already drawn by an overnight batch is proofread and used instead of drawing again.
+ */
+export async function makeNextArt(agency: Agency, p: Prospect): Promise<boolean> {
+  const db = admin();
+  if (!p.brand?.art_briefs || p.brand?.logo_ok === undefined) {
+    await prepareArt(agency, p);
     return false;
   }
-  const briefs = brand.art_briefs as Briefs;
-
-  const { data: existing } = await db.from("assets").select("kind, storage_path").eq("prospect_id", p.id);
+  const { data: existing } = await db.from("assets").select("kind").eq("prospect_id", p.id);
   const have = new Set((existing ?? []).map((a) => a.kind));
   const next = ART_KINDS.find((k) => !have.has(k));
   if (!next) return true;
 
-  const [base, ground] = next.split("_") as ["mark" | "feature", "light" | "dark"];
-  const brief = briefs[base];
-  const warnings: Record<string, string> = { ...(brand.art_warnings ?? {}) };
-  let print: Buffer;
-
-  // Every generation gets new file names, so browsers and the CDN never show an older version.
-  const stamp = Date.now();
-  const path = (name: string) => `${agency.id}/${p.id}/${name}-${stamp}.png`;
-
-  if (ground === "light") {
-    const refs: { data: Buffer; mime: string }[] = [];
-    if (base === "mark" && brand.logo_ok) {
-      const { data } = await db.storage.from("assets").download(`${agency.id}/${p.id}/logo.png`);
-      if (data) refs.push({ data: await sharp(Buffer.from(await data.arrayBuffer())).flatten({ background: "#ffffff" }).png().toBuffer(), mime: "image/png" });
-    }
-    const extra = base === "mark" ? "\nOne solid ink color on white. Ink only: no filled shapes behind the text, no shading, no outlines-within-outlines." : "";
-    const { raw, warning } = await makeChecked(agency.id, p.id, `${brief.prompt}\n${FLAT}${extra}`, brief.texts, refs);
-    if (warning) warnings[next] = warning;
-    const rawPath = path(`raw-${next}`);
-    await db.storage.from("assets").upload(rawPath, raw, { contentType: "image/png", upsert: true });
-    brand[`raw_${base}`] = rawPath;
-    if (base === "mark") {
-      // The mark is always a single solid ink, painted by the app: crisp, no fills, never invisible.
-      const { mask, inkColor } = await inkMask(raw);
-      const ink = contrastWithWhite(inkColor) >= 3 ? inkColor : "#141414";
-      brand.mark_ink = ink;
-      print = await paintMask(mask, ink);
-    } else {
-      print = await cutOutBackground(raw, 3600);
-    }
-  } else {
-    // Dark-garment versions are made in code from the approved art (no AI cost).
-    const rawPath = brand[`raw_${base}`] as string | undefined;
-    if (!rawPath) throw new Error("Missing light artwork; redo artwork");
-    if (base === "mark") {
-      const { data } = await db.storage.from("assets").download(rawPath);
-      const { mask } = await inkMask(Buffer.from(await data!.arrayBuffer()));
-      print = await paintMask(mask, LIGHT_INK);
-    } else {
-      const lightAsset = (existing ?? []).find((a) => a.kind === "feature_light") as { storage_path?: string } | undefined;
-      const { data } = await db.storage.from("assets").download(lightAsset!.storage_path!);
-      // Keep every color that shows on dark fabric; only swap the ones that would disappear.
-      print = await ensureContrast(Buffer.from(await data!.arrayBuffer()), "#1f1f1f", LIGHT_INK);
+  const req = await artRequest(agency, p, next);
+  const pendingPath = p.brand?.pending?.[next] as string | undefined;
+  if (pendingPath) {
+    const { data } = await db.storage.from("assets").download(pendingPath);
+    if (data) {
+      const raw = Buffer.from(await data.arrayBuffer());
+      const check = await proofread(agency.id, p.id, raw, req.texts);
+      if (check.text_correct && check.print_ready) {
+        await storeArt(agency, p, next, raw, "");
+        return next === ART_KINDS[ART_KINDS.length - 1];
+      }
     }
   }
-
-  const printPath = path(next);
-  await db.storage.from("assets").upload(printPath, print, { contentType: "image/png", upsert: true });
-  const meta = await sharp(print).metadata();
-  await db.from("assets").insert({
-    agency_id: agency.id, prospect_id: p.id, kind: next,
-    storage_path: printPath, width: meta.width, height: meta.height,
-  });
-  await save({ art_warnings: warnings });
+  const { raw, warning } = await makeChecked(agency.id, p.id, req.prompt, req.texts, req.refs);
+  await storeArt(agency, p, next, raw, warning);
   return next === ART_KINDS[ART_KINDS.length - 1];
+}
+
+/**
+ * A new version of one artwork from the studio's or the customer's instructions, Nano Banana style:
+ * the current artwork plus any uploaded images go in as references. Saved as a candidate to review.
+ */
+export async function reviseArt(agency: Agency, p: Prospect, kind: ArtKind, instructions: string, uploads: Ref[]) {
+  const db = admin();
+  const base = kind.split("_")[0] as "mark" | "feature";
+  const refs: Ref[] = [];
+  const rawPath = p.brand?.[`raw_${base}`] as string | undefined;
+  if (rawPath) {
+    const { data } = await db.storage.from("assets").download(rawPath);
+    if (data) refs.push({ data: Buffer.from(await data.arrayBuffer()), mime: "image/png" });
+  }
+  for (const u of uploads.slice(0, 4)) {
+    refs.push({ data: await sharp(u.data).flatten({ background: "#ffffff" }).resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true }).png().toBuffer(), mime: "image/png" });
+  }
+  const prompt = `${refs.length && rawPath ? "The first image is the current artwork. " : ""}${uploads.length ? `The ${rawPath ? "other images are" : "images are"} references from the customer (for example their logo): follow them closely where the instructions say so. ` : ""}
+Make a new version of this ${base === "mark" ? "small one-ink chest mark" : "full-front merch graphic"} with these changes: ${instructions}
+Keep everything the instructions don't mention. Spell every word exactly.
+${FLAT}${base === "mark" ? "\nOne solid ink color on white. Ink only: no filled shapes behind the text." : ""}`;
+  const raw = await generateImage(prompt, refs, DRAFT_MODELS);
+  await logUsage(agency.id, "google", "image_edit", PRICES.image_draft, p.id);
+  const stamp = Date.now();
+  const candRaw = `${agency.id}/${p.id}/candidate-raw-${kind}-${stamp}.png`;
+  const candPrint = `${agency.id}/${p.id}/candidate-${kind}-${stamp}.png`;
+  const { print } = await toPrint(raw, base);
+  await db.storage.from("assets").upload(candRaw, raw, { contentType: "image/png", upsert: true });
+  await db.storage.from("assets").upload(candPrint, print, { contentType: "image/png", upsert: true });
+  const { data: cur } = await db.from("prospects").select("brand").eq("id", p.id).single();
+  const brand = { ...(cur?.brand ?? {}) };
+  brand.candidates = { ...(brand.candidates ?? {}), [kind]: { raw: candRaw, print: candPrint, instructions, at: new Date().toISOString() } };
+  await db.from("prospects").update({ brand }).eq("id", p.id);
+  return candPrint;
+}
+
+/** Makes a reviewed candidate the current artwork, and clears the products so they're rebuilt with it. */
+export async function acceptCandidate(agency: Agency, p: Prospect, kind: ArtKind) {
+  const db = admin();
+  const cand = p.brand?.candidates?.[kind];
+  if (!cand) throw new Error("No new version to use");
+  const { data } = await db.storage.from("assets").download(cand.raw);
+  if (!data) throw new Error("New version not found");
+  await storeArt(agency, p, kind, Buffer.from(await data.arrayBuffer()), "");
+  const brand = { ...(p.brand ?? {}) };
+  if (brand.candidates) delete brand.candidates[kind];
+  await db.from("prospects").update({ brand }).eq("id", p.id);
+  await clearProducts(agency.id, p.id);
+}
+
+/** Removes products and unsent messages so the pipeline rebuilds them from the current artwork. */
+export async function clearProducts(agencyId: string, prospectId: string) {
+  const db = admin();
+  await db.from("outreach_messages").delete().eq("prospect_id", prospectId).eq("agency_id", agencyId).in("status", ["draft", "approved"]);
+  await db.from("designs").delete().eq("prospect_id", prospectId).eq("agency_id", agencyId);
+  await db.from("prospects").update({ stage: "art_ready", error: null }).eq("id", prospectId).eq("agency_id", agencyId);
 }

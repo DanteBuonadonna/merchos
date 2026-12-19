@@ -3,11 +3,12 @@ import type { Agency } from "@/lib/session";
 
 /** One credit pays for one fully designed business: artwork, mockups, proposal page and email. */
 export const PLANS = [
-  { key: "starter", name: "Starter", price: 49, credits: 100 },
-  { key: "growth", name: "Growth", price: 149, credits: 400 },
-  { key: "agency", name: "Agency", price: 399, credits: 1500 },
+  { key: "starter", name: "Starter", price: 29, credits: 500 },
+  { key: "growth", name: "Growth", price: 79, credits: 2000 },
+  { key: "pro", name: "Pro", price: 199, credits: 6000 },
 ] as const;
-export const TOPUP = { credits: 100, price: 60 };
+export const TOPUP = { credits: 500, price: 35 };
+export const TRIAL_CREDITS = 50;
 
 export async function creditBalance(agencyId: string) {
   const { data } = await admin().from("credit_ledger").select("delta").eq("agency_id", agencyId);

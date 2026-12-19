@@ -52,7 +52,7 @@ export default async function Campaign({ params }: { params: Promise<{ id: strin
       </header>
 
       <RunBar stages={active.map((p) => p.stage)} />
-      <RunPanel campaignId={id} maxBatch={MAX_BATCH} hasProspects={!!ps?.length}
+      <RunPanel campaignId={id} maxBatch={MAX_BATCH} hasProspects={!!ps?.length} batch={c.art_batch ?? null}
         prospectIds={active.filter((p) => !DONE.includes(p.stage)).map((p) => p.id)} />
 
       {!!active.length && (

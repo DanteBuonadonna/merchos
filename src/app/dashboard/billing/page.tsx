@@ -1,8 +1,8 @@
 import { requireAgency } from "@/lib/session";
 import { admin } from "@/lib/supabase/admin";
-import { creditBalance, PLANS, TOPUP } from "@/lib/credits";
+import { creditBalance, PLANS, TOPUP, TRIAL_CREDITS } from "@/lib/credits";
 
-const REASON: Record<string, string> = { design: "Designed a business", redo: "Redid artwork", grant: "Credits added", purchase: "Credits bought", refund: "Refund" };
+const REASON: Record<string, string> = { trial: "Free trial", design: "Designed a business", redo: "Redid artwork", grant: "Credits added", purchase: "Credits bought", refund: "Refund" };
 
 export default async function Billing() {
   const { agency } = await requireAgency();
@@ -31,7 +31,7 @@ export default async function Billing() {
       <section className="grid gap-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="h-section">Plans</h2>
-          <span className="text-sm text-ink-3">A search of 500 businesses usually designs about 300, so about 300 credits.</span>
+          <span className="text-sm text-ink-3">Every new account starts with {TRIAL_CREDITS} free. Skipped businesses never use a credit.</span>
         </div>
         <div className="grid gap-4 md:grid-cols-3">
           {PLANS.map((p) => (
@@ -40,7 +40,7 @@ export default async function Billing() {
               <div><span className="figure text-4xl">${p.price}</span><span className="text-sm text-ink-3"> a month</span></div>
               <ul className="grid gap-1.5 text-sm text-ink-2">
                 <li>{p.credits.toLocaleString()} credits a month</li>
-                <li>${(p.price / p.credits).toFixed(2)} per designed business</li>
+                <li>{((p.price / p.credits) * 100).toFixed(1)}¢ per designed business</li>
                 <li>Unlimited campaigns and products</li>
               </ul>
               <button disabled className="btn-ghost">Choose {p.name}</button>

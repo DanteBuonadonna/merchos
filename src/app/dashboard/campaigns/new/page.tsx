@@ -70,7 +70,7 @@ export default async function NewCampaign() {
           <label className="label">Margin % (blank uses your default, {Math.round(agency.default_margin * 100)}%)<input name="margin" type="number" className="input" /></label>
           <label className="label">Spending cap for this campaign ($)<input name="spend_cap" type="number" defaultValue={15} className="input" /></label>
         </div>
-        <p className="text-sm text-ink-3">Each designed business uses 1 credit and costs about $0.19 in AI. A batch of 50 takes about half an hour, four at a time.</p>
+        <p className="text-sm text-ink-3">Each designed business uses 1 credit. Overnight mode draws the artwork at half price. A batch of 50 takes about half an hour, four at a time.</p>
       </section>
 
       <button className="btn-primary justify-self-start">Create campaign</button>

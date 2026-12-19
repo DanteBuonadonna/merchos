@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { serverClient } from "@/lib/supabase/server";
+import { TRIAL_CREDITS } from "@/lib/credits";
 import { admin } from "@/lib/supabase/admin";
 import { env } from "@/lib/env";
 
@@ -44,6 +45,8 @@ export async function requireAgency() {
     if (error) throw error;
     agencyId = ag.id as string;
     await db.from("agency_members").insert({ agency_id: agencyId, user_id: user.id, role: "owner" });
+    // Every new studio starts with a free trial: 50 businesses, no card.
+    await db.from("credit_ledger").insert({ agency_id: agencyId, delta: TRIAL_CREDITS, reason: "trial" });
   }
   const { data: agency } = await db.from("agencies").select("*").eq("id", agencyId).single();
   return { user, agency: agency as Agency };
