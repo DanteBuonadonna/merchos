@@ -87,6 +87,9 @@ export class Printify {
       }),
     });
   }
+  order(shopId: string, orderId: string) {
+    return this.call<{ id: string; status: string; shipments?: { carrier: string; number: string; url: string; delivered_at?: string | null }[] }>(`/shops/${shopId}/orders/${orderId}.json`);
+  }
   sendToProduction(shopId: string, orderId: string) {
     return this.call<unknown>(`/shops/${shopId}/orders/${orderId}/send_to_production.json`, { method: "POST" });
   }

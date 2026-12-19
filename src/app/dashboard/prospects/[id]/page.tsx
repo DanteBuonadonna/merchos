@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { proposalUrl } from "@/lib/links";
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { requireAgency } from "@/lib/session";
@@ -37,7 +38,7 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
   const warnings: Record<string, string> = p.brand?.art_warnings ?? {};
   const b = p.business;
   const brand = p.brand ?? {};
-  const link = prop ? `${env.appUrl}/p/${prop.token}` : "";
+  const link = prop ? proposalUrl(agency, prop.token) : "";
   const channels = channelsFor(b);
   const base = { business: b.name, dm: brand?.dm, shortName: brand?.short_name, link, sender: agency.sender_name, studio: agency.name };
   const messages = Object.fromEntries(channels.map((c) => [c.key, c.key === "phone" ? phoneScript(base) : shortMessage({ ...base, channel: c.key })]));
@@ -77,6 +78,12 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
     const { agency } = await requireAgency();
     await admin().from("change_requests").update({ status }).eq("id", requestId).eq("agency_id", agency.id);
     revalidatePath("/dashboard", "layout");
+  }
+  async function toggleFeatured() {
+    "use server";
+    const { agency } = await requireAgency();
+    await admin().from("prospects").update({ featured: !p.featured }).eq("id", id).eq("agency_id", agency.id);
+    revalidatePath(`/dashboard/prospects/${id}`);
   }
   async function doNotContact() {
     "use server";
@@ -209,6 +216,18 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
               </div>
               <p className="text-xs text-ink-3">The PDF is good to print and bring in person, or attach to a DM.</p>
             </section>
+          )}
+
+          {!!shown.length && (
+            <form action={toggleFeatured} className="panel grid gap-2 p-4">
+              <label className="flex items-center justify-between gap-3 text-sm font-semibold">
+                Show on my studio page
+                <button className={`h-6 w-11 rounded-full p-0.5 transition-colors ${p.featured ? "bg-cyan" : "bg-line"}`} aria-pressed={p.featured} aria-label="Show on my studio page">
+                  <span className={`block size-5 rounded-full bg-white transition-transform ${p.featured ? "translate-x-5" : ""}`} />
+                </button>
+              </label>
+              <p className="text-xs text-ink-3">Only with their OK: it shows their name and logo publicly.</p>
+            </form>
           )}
 
           {!b.do_not_contact ? (

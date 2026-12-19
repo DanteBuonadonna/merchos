@@ -5,7 +5,7 @@ import JSZip from "jszip";
 import { PDFDocument, rgb } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { admin } from "@/lib/supabase/admin";
-import { env } from "@/lib/env";
+import { proposalUrl, logoUrl } from "@/lib/links";
 import { lookByKey, colorOf } from "@/lib/catalog";
 import { pricingOf, tierPrices, minOrder } from "@/lib/core/quote";
 
@@ -14,7 +14,7 @@ const font = (f: string) => readFile(path.join(process.cwd(), "src/assets/fonts"
 /** Everything made for one business: the business, artwork paths and approved designs. */
 async function load(prospectId: string, agencyId?: string) {
   const db = admin();
-  let q = db.from("prospects").select("id, agency_id, business:businesses(name, address), agency:agencies(name, sender_email, min_order_qty, price_tiers, min_profit, shipping_per_unit)").eq("id", prospectId);
+  let q = db.from("prospects").select("id, agency_id, business:businesses(name, address), agency:agencies(name, sender_email, min_order_qty, price_tiers, min_profit, shipping_per_unit, custom_domain, domain_verified, logo_path)").eq("id", prospectId);
   if (agencyId) q = q.eq("agency_id", agencyId);
   const { data: p } = await q.single();
   if (!p) throw new Error("Not found");
@@ -73,7 +73,7 @@ export async function renderPdf({ p, assets, designs, token }: Loaded, art: (pat
   const body = await doc.embedFont(await font("archivo-400.ttf"), { subset: true });
   const W = 792, H = 612, M = 44;
   const studio = p.agency.name as string;
-  const link = token ? `${env.appUrl}/p/${token}` : "";
+  const link = token ? proposalUrl(p.agency, token) : "";
 
   const frame = (page: ReturnType<typeof doc.addPage>, n: number) => {
     page.drawRectangle({ x: 0, y: 0, width: W, height: H, color: PAPER });
@@ -91,6 +91,11 @@ export async function renderPdf({ p, assets, designs, token }: Loaded, art: (pat
   // Cover
   const cover = doc.addPage([W, H]);
   frame(cover, 1);
+  const logoBuf = p.agency.logo_path ? await art(p.agency.logo_path) : null;
+  if (logoBuf) {
+    const { img, w, h } = await fitImage(logoBuf, 160, 40);
+    cover.drawImage(img, { x: M, y: H - M - 26 - h, width: w, height: h });
+  }
   cover.drawText("Merch concepts", { x: M, y: H - 120, size: 9, font: body, color: SIGNAL });
   const words = String(p.business.name).split(" ");
   let line = "", y = H - 170;

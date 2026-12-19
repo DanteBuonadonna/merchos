@@ -12,6 +12,7 @@ const Body = z.object({
   signerName: z.string().min(2).max(120),
   agreeTerms: z.literal(true),
   logoAuthorized: z.literal(true),
+  reorder: z.boolean().optional(),
 });
 
 export async function POST(req: Request, { params }: { params: Promise<{ token: string }> }) {

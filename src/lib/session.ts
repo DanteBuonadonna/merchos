@@ -19,6 +19,14 @@ export type Agency = {
   printify_shop_id: string | null;
   credits_unlimited?: boolean;
   onboarded?: boolean;
+  stripe_account_id?: string | null;
+  stripe_charges_enabled?: boolean;
+  logo_path?: string | null;
+  slug?: string | null;
+  custom_domain?: string | null;
+  domain_verified?: boolean;
+  site_enabled?: boolean;
+  site_tagline?: string | null;
   pricing_set?: boolean;
   plan?: string;
 };

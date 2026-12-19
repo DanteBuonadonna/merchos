@@ -10,7 +10,7 @@ export function tourStops(ex: { campaignId?: string; prospectId?: string }): Tou
     { href: "/dashboard/outreach", title: "Outreach", body: "Your to-do list. Every business that's ready, with a message written for it. Copy and open the DM, email or contact form, send it, mark it done. Each message links to their proposal page, where they see the mockups and can order." },
     { href: "/dashboard/orders", title: "Orders", body: "When a business signs, you get the order with sizes and shipping. After they pay, it goes to Printify for printing and shipping." },
     { href: "/dashboard/billing", title: "Credits", body: "One credit covers one business from start to finish. Your plan and history live here." },
-    { href: "/dashboard/settings#pricing", title: "Settings", body: "Your studio details, Printify, your products and your prices. Set margins by order size or type any price you want per product. You can change everything later." },
+    { href: "/dashboard/settings#pricing", title: "Settings", body: "Your studio details, getting paid through Stripe, your logo and studio page, your own domain, Printify, your products and your prices. You can change everything later." },
   ];
   return stops.filter(Boolean) as TourStop[];
 }

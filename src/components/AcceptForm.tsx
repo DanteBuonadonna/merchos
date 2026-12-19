@@ -8,11 +8,13 @@ type Design = { id: string; label: string; prices: { qty: number; price: number 
 const split = splitVariant;
 const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL", "One size"];
 
-export default function AcceptForm({ token, minQty, designs, terms, termsVersion }: {
+export default function AcceptForm({ token, minQty, designs, terms, termsVersion, reorder, initialQty }: {
   token: string; minQty: number; designs: Design[]; terms: string[]; termsVersion: string;
+  /** Ordering again: starts from the last order's quantities. */
+  reorder?: boolean; initialQty?: Record<number, number>;
 }) {
   const [color, setColor] = useState<Record<string, string>>(() => Object.fromEntries(designs.map((d) => [d.id, split(d.variants[0]?.title ?? "").color])));
-  const [qty, setQty] = useState<Record<string, number>>({});
+  const [qty, setQty] = useState<Record<string, number>>(initialQty ?? {});
   const [ship, setShip] = useState({ first_name: "", last_name: "", email: "", phone: "", address1: "", address2: "", city: "", region: "", zip: "", country: "US" });
   const [signer, setSigner] = useState("");
   const [agree, setAgree] = useState(false);
@@ -31,7 +33,7 @@ export default function AcceptForm({ token, minQty, designs, terms, termsVersion
     setState({ busy: true });
     const r = await fetch(`/api/proposals/${token}/accept`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items, ship, signerName: signer, agreeTerms: agree, logoAuthorized: logoOk, termsVersion }),
+      body: JSON.stringify({ items, ship, signerName: signer, agreeTerms: agree, logoAuthorized: logoOk, termsVersion, reorder: !!reorder }),
     });
     const j = await r.json();
     if (!r.ok) return setState({ error: j.error });

@@ -1,4 +1,5 @@
 import { randomBytes } from "crypto";
+import { proposalUrl } from "@/lib/links";
 import { admin } from "@/lib/supabase/admin";
 import { crawlSite } from "@/lib/adapters/crawler";
 import sharp from "sharp";
@@ -369,7 +370,7 @@ Write:
   );
   await db.from("prospects").update({ brand: { ...(p.brand ?? {}), short_name: draft.short_name, dm: draft.dm } }).eq("id", p.id);
   await logUsage(agency.id, "anthropic", "email_draft", PRICES.llm_call, p.id);
-  const link = `${process.env.NEXT_PUBLIC_APP_URL}/p/${prop!.token}`;
+  const link = proposalUrl(agency, prop!.token);
   await db.from("outreach_messages").insert({
     agency_id: agency.id, prospect_id: p.id, to_email: p.business.email,
     subject: draft.subject, body: draft.body.replace("{{PROPOSAL_LINK}}", link),

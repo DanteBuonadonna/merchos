@@ -27,6 +27,8 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
     { title: "Connect Printify", body: "Printify makes and ships every order. Paste an API token from your Printify account and pick your shop.", done: !!(token && agency.printify_shop_id), href: "/dashboard/settings#printify", cta: "Connect" },
     { title: "Choose your products", body: "The blanks you offer, such as a heavyweight tee, a hoodie and a hat. Recommended ones are at the top of the search.", done: (products ?? 0) > 0, href: "/dashboard/settings#products", cta: "Add products" },
     { title: "Set your prices", body: "Your minimum order and price breaks. Use margins, or type the exact price for each product at each quantity.", done: !!agency.pricing_set, href: "/dashboard/settings#pricing", cta: "Set prices" },
+    { title: "Get paid", body: "Connect your Stripe account so businesses pay your invoices straight into it.", done: !!agency.stripe_charges_enabled, href: "/dashboard/settings#payments", cta: "Connect Stripe", optional: true },
+    { title: "Add your logo", body: "It goes on proposal pages, lookbooks and emails. You can also publish a one-page studio site.", done: !!agency.logo_path, href: "/dashboard/settings#brand", cta: "Upload logo", optional: true },
     { title: "Send from your Gmail", body: "Optional. Lets MerchOS send emails you approve from your own inbox. Without it you copy and send them yourself.", done: !!google, href: "/dashboard/settings#studio", cta: "Check", optional: true },
     { title: "Take the tour", body: "Two minutes. Opens each page with a short explanation of what happens there.", done: !!toured, href: "/dashboard?tour=1", cta: "Start the tour" },
   ];

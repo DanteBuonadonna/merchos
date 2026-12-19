@@ -17,6 +17,14 @@ export const env = {
   imageDraftModel: process.env.IMAGE_DRAFT_MODEL ?? "gemini-nano-banana-2.1",
   stripeSecret: process.env.STRIPE_SECRET_KEY ?? "",
   stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? "",
+  // Webhook secret for events from studios' connected Stripe accounts (a separate endpoint setting in Stripe).
+  stripeConnectWebhookSecret: process.env.STRIPE_CONNECT_WEBHOOK_SECRET ?? "",
+  // Share of each customer payment the platform keeps, e.g. 0.03. 0 while on credits only.
+  platformFee: Number(process.env.PLATFORM_FEE_PERCENT ?? 0) / 100,
+  // For custom domains: a Vercel token with access to this project.
+  vercelToken: process.env.VERCEL_TOKEN ?? "",
+  vercelProjectId: process.env.VERCEL_PROJECT_ID ?? "",
+  vercelTeamId: process.env.VERCEL_TEAM_ID ?? "",
   encryptionKey: process.env.ENCRYPTION_KEY ?? "",
   ownerEmails: (process.env.OWNER_EMAILS ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean),
 };

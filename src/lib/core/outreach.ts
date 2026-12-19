@@ -1,3 +1,4 @@
+import { logoUrl } from "@/lib/links";
 import { admin } from "@/lib/supabase/admin";
 import { readSecret } from "@/lib/crypto";
 import { sendGmail } from "@/lib/adapters/gmail";
@@ -16,7 +17,9 @@ export function renderEmail(agency: Agency, body: string, mockupUrl?: string) {
     .join("");
   const html = `<div style="font:15px/1.5 Arial,sans-serif;color:#141414;max-width:560px">${htmlBody}${
     mockupUrl ? `<p><img src="${esc(mockupUrl)}" alt="Merch concept" width="320" style="border-radius:8px;max-width:100%"></p>` : ""
-  }<p style="margin:14px 0">${esc(sig).replace(/\n/g, "<br>")}</p><p style="color:#888;font-size:12px">${esc(footer).replace(/\n/g, "<br>")}</p></div>`;
+  }<p style="margin:14px 0">${esc(sig).replace(/\n/g, "<br>")}</p>${
+    logoUrl(agency) ? `<p><img src="${esc(logoUrl(agency)!)}" alt="${esc(agency.name)}" height="36" style="height:36px;width:auto"></p>` : ""
+  }<p style="color:#888;font-size:12px">${esc(footer).replace(/\n/g, "<br>")}</p></div>`;
   return { text, html };
 }
 
