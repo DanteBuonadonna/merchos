@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
 
 const FONTS = [
+  "./src/assets/fonts/archivo-400.ttf",
+  "./src/assets/fonts/archivo-800.ttf",
   "./node_modules/@fontsource/archivo/files/archivo-latin-800-normal.woff",
   "./node_modules/@fontsource/archivo/files/archivo-latin-400-normal.woff",
-  "./node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff",
 ];
 
 const nextConfig: NextConfig = {

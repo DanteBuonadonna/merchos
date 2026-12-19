@@ -8,7 +8,7 @@ import { admin } from "@/lib/supabase/admin";
 import { env } from "@/lib/env";
 import { lookByKey, colorOf } from "@/lib/catalog";
 
-const font = (f: string) => readFile(path.join(process.cwd(), "node_modules/@fontsource", f));
+const font = (f: string) => readFile(path.join(process.cwd(), "src/assets/fonts", f));
 
 /** Everything made for one business: the business, artwork paths and approved designs. */
 async function load(prospectId: string, agencyId?: string) {
@@ -54,27 +54,30 @@ export async function buildZip(prospectId: string, agencyId: string) {
 
 const INK = rgb(0.06, 0.06, 0.055);
 const MUTED = rgb(0.45, 0.45, 0.43);
-const PAPER = rgb(0.965, 0.96, 0.945);
-const SIGNAL = rgb(1, 0.333, 0.11);
+const PAPER = rgb(1, 1, 1);
+const PANEL = rgb(0.925, 0.933, 0.945); // press-steel, matches the app
+const SIGNAL = rgb(0, 0.537, 0.8); // process cyan
 
 /** A landscape lookbook PDF: cover, one page per product, then pricing and the link to order. */
 export async function buildPdf(prospectId: string, agencyId?: string) {
-  const { p, assets, designs, token } = await load(prospectId, agencyId);
+  return renderPdf(await load(prospectId, agencyId), art, remote);
+}
+
+type Loaded = Awaited<ReturnType<typeof load>>;
+export async function renderPdf({ p, assets, designs, token }: Loaded, art: (path: string) => Promise<Buffer | null>, remote: (url: string) => Promise<Buffer | null>) {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
-  const [head, body, mono] = await Promise.all([
-    doc.embedFont(await font("archivo/files/archivo-latin-800-normal.woff")),
-    doc.embedFont(await font("archivo/files/archivo-latin-400-normal.woff")),
-    doc.embedFont(await font("jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff")),
-  ]);
+  // Embedded one at a time: the font decoder isn't safe to run in parallel.
+  const head = await doc.embedFont(await font("archivo-800.ttf"), { subset: true });
+  const body = await doc.embedFont(await font("archivo-400.ttf"), { subset: true });
   const W = 792, H = 612, M = 44;
   const studio = p.agency.name as string;
   const link = token ? `${env.appUrl}/p/${token}` : "";
 
   const frame = (page: ReturnType<typeof doc.addPage>, n: number) => {
     page.drawRectangle({ x: 0, y: 0, width: W, height: H, color: PAPER });
-    page.drawText(studio.toUpperCase(), { x: M, y: H - M, size: 8, font: mono, color: INK });
-    page.drawText(`${String(n).padStart(2, "0")} / ${String(designs.length + 2).padStart(2, "0")}`, { x: W - M - 40, y: H - M, size: 8, font: mono, color: MUTED });
+    page.drawText(studio, { x: M, y: H - M, size: 9, font: body, color: INK });
+    page.drawText(`${String(n).padStart(2, "0")} / ${String(designs.length + 2).padStart(2, "0")}`, { x: W - M - 40, y: H - M, size: 9, font: body, color: MUTED });
     page.drawLine({ start: { x: M, y: H - M - 10 }, end: { x: W - M, y: H - M - 10 }, thickness: 0.5, color: INK });
   };
   const fitImage = async (buf: Buffer, maxW: number, maxH: number) => {
@@ -87,7 +90,7 @@ export async function buildPdf(prospectId: string, agencyId?: string) {
   // Cover
   const cover = doc.addPage([W, H]);
   frame(cover, 1);
-  cover.drawText("MERCH CONCEPTS", { x: M, y: H - 120, size: 9, font: mono, color: SIGNAL });
+  cover.drawText("Merch concepts", { x: M, y: H - 120, size: 9, font: body, color: SIGNAL });
   const words = String(p.business.name).split(" ");
   let line = "", y = H - 170;
   for (const w of words) {
@@ -95,7 +98,7 @@ export async function buildPdf(prospectId: string, agencyId?: string) {
     if (head.widthOfTextAtSize(next, 44) > 330 && line) { cover.drawText(line, { x: M, y, size: 44, font: head, color: INK }); y -= 48; line = w; } else line = next;
   }
   cover.drawText(line, { x: M, y, size: 44, font: head, color: INK });
-  cover.drawText(`${designs.length} products · prepared by ${studio}`, { x: M, y: M + 18, size: 10, font: body, color: MUTED });
+  cover.drawText(`${designs.length} ${designs.length === 1 ? "product" : "products"}, prepared by ${studio}`, { x: M, y: M + 18, size: 10, font: body, color: MUTED });
   const feature = assets.find((a) => a.kind === "feature_light") ?? assets[0];
   const fBuf = feature ? await art(feature.storage_path) : null;
   if (fBuf) {
@@ -109,25 +112,25 @@ export async function buildPdf(prospectId: string, agencyId?: string) {
     frame(page, i + 2);
     const mock = d.mockup_urls[0] ? await remote(d.mockup_urls[0]) : null;
     if (mock) {
-      page.drawRectangle({ x: M, y: M, width: 440, height: H - 2 * M - 30, color: rgb(1, 1, 1) });
+      page.drawRectangle({ x: M, y: M, width: 440, height: H - 2 * M - 30, color: PANEL });
       const { img, w, h } = await fitImage(mock, 420, H - 2 * M - 50);
       page.drawImage(img, { x: M + (440 - w) / 2, y: M + (H - 2 * M - 30 - h) / 2, width: w, height: h });
     }
     const x = M + 470;
-    page.drawText(`PRODUCT ${String(i + 1).padStart(2, "0")}`, { x, y: H - 120, size: 8, font: mono, color: SIGNAL });
+    page.drawText(`Product ${i + 1} of ${designs.length}`, { x, y: H - 120, size: 9, font: body, color: SIGNAL });
     page.drawText(d.template.label, { x, y: H - 150, size: 24, font: head, color: INK });
     page.drawText(lookByKey(d.look)?.label ?? "", { x, y: H - 172, size: 12, font: body, color: MUTED });
-    page.drawText("PER PIECE", { x, y: H - 230, size: 8, font: mono, color: MUTED });
+    page.drawText("Per piece", { x, y: H - 230, size: 9, font: body, color: MUTED });
     page.drawText(`$${Number(d.unit_price).toFixed(2)}`, { x, y: H - 262, size: 30, font: head, color: INK });
     const colors = [...new Set((d.variants as { title: string }[]).map((v) => colorOf(v.title)))].slice(0, 8);
-    page.drawText("COLORS", { x, y: H - 310, size: 8, font: mono, color: MUTED });
+    page.drawText("Colors", { x, y: H - 310, size: 9, font: body, color: MUTED });
     colors.forEach((c, k) => page.drawText(c, { x, y: H - 328 - k * 15, size: 10, font: body, color: INK }));
   }
 
   // Pricing and how to order
   const last = doc.addPage([W, H]);
   frame(last, designs.length + 2);
-  last.drawText("HOW TO ORDER", { x: M, y: H - 120, size: 9, font: mono, color: SIGNAL });
+  last.drawText("How to order", { x: M, y: H - 120, size: 9, font: body, color: SIGNAL });
   last.drawText("Pick sizes online. We print and ship.", { x: M, y: H - 160, size: 26, font: head, color: INK });
   const min = Number(p.agency.min_order_qty ?? 24);
   [[`${min}+`, "Base price"], [`${min * 2}+`, "5% off every piece"], [`${min * 4}+`, "10% off every piece"]].forEach(([q, t], k) => {
@@ -137,8 +140,8 @@ export async function buildPdf(prospectId: string, agencyId?: string) {
     last.drawText(t, { x: bx + 16, y: H - 280, size: 10, font: body, color: MUTED });
   });
   if (link) {
-    last.drawText("ORDER PAGE", { x: M, y: 150, size: 8, font: mono, color: MUTED });
-    last.drawText(link, { x: M, y: 130, size: 11, font: mono, color: INK });
+    last.drawText("Order online", { x: M, y: 150, size: 9, font: body, color: MUTED });
+    last.drawText(link, { x: M, y: 130, size: 11, font: body, color: INK });
   }
   last.drawText(`${studio}${p.agency.sender_email ? ` · ${p.agency.sender_email}` : ""}`, { x: M, y: M, size: 9, font: body, color: MUTED });
 
