@@ -136,7 +136,7 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
           <section className="panel grid gap-4 p-4">
             <h2 className="h-section">Reach them</h2>
             {link ? (
-              <ContactPanel channels={channels} messages={messages} contactedVia={p.contacted_via} markContacted={markContacted.bind(null, id)} />
+              <ContactPanel prospectId={id} channels={channels} messages={messages} contactedVia={p.contacted_via} markContacted={markContacted.bind(null, id)} />
             ) : (
               <p className="hint">Messages appear once the products are made.</p>
             )}

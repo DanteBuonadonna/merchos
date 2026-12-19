@@ -58,7 +58,7 @@ export default async function Outreach() {
                     <a href={`/api/prospects/${p.id}/download?format=zip`} className="font-medium text-cyan-deep hover:underline">PNGs</a>
                   </div>
                 </div>
-                <ContactPanel compact channels={channels} messages={messages} contactedVia={p.contacted_via} markContacted={markContacted.bind(null, p.id)} />
+                <ContactPanel compact prospectId={p.id} channels={channels} messages={messages} contactedVia={p.contacted_via} markContacted={markContacted.bind(null, p.id)} />
               </article>
             );
           })}
