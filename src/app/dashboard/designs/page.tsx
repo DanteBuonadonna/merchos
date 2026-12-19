@@ -19,9 +19,10 @@ export default async function Designs({ searchParams }: { searchParams: Promise<
   const requests = new Map<string, number>();
   for (const r of open ?? []) requests.set(r.prospect_id, (requests.get(r.prospect_id) ?? 0) + 1);
 
-  const artBy = new Map<string, { mark?: string; feature?: string; at: string }>();
+  type Art = { mark?: string; feature?: string; at: string };
+  const artBy = new Map<string, Art>();
   for (const a of art ?? []) {
-    const cur = artBy.get(a.prospect_id) ?? { at: a.created_at };
+    const cur: Art = artBy.get(a.prospect_id) ?? { at: a.created_at };
     if (a.kind === "mark_light" && !cur.mark) cur.mark = a.storage_path;
     if (a.kind === "feature_light" && !cur.feature) cur.feature = a.storage_path;
     artBy.set(a.prospect_id, cur);
