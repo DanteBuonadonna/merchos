@@ -22,7 +22,7 @@ export default async function Proposal({ params }: { params: Promise<{ token: st
   const { data: prop } = await db.from("proposals").select("*, agency:agencies(*), prospect:prospects(business:businesses(name))").eq("token", token).single();
   if (!prop) notFound();
   await db.from("proposals").update({ view_count: prop.view_count + 1, last_viewed_at: new Date().toISOString() }).eq("id", prop.id);
-  const { data: designs } = await db.from("designs").select("id, look, mockup_urls, unit_price, variants, template:product_templates(label)").eq("prospect_id", prop.prospect_id).order("created_at");
+  const { data: designs } = await db.from("designs").select("id, look, mockup_urls, unit_price, variants, template:product_templates(label)").eq("prospect_id", prop.prospect_id).neq("status", "qa_failed").order("created_at");
   const a = prop.agency;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const bizName = (prop.prospect as any).business.name as string;

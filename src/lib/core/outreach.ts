@@ -36,7 +36,7 @@ export async function sendMessage(agency: Agency, messageId: string, edits: { su
 
   const refresh = await readSecret(agency.id, "google_refresh_token");
   if (!refresh) throw new Error("Sign out and sign in again with Google to allow sending");
-  const { data: d } = await db.from("designs").select("mockup_urls").eq("prospect_id", m.prospect_id).limit(1).maybeSingle();
+  const { data: d } = await db.from("designs").select("mockup_urls").eq("prospect_id", m.prospect_id).neq("status", "qa_failed").order("created_at").limit(1).maybeSingle();
   const { text, html } = renderEmail(agency, edits.body, d?.mockup_urls?.[0]);
   // Claim the message first so a double click can't send twice.
   const { data: claimed } = await db.from("outreach_messages").update({ status: "sending" }).eq("id", messageId).eq("status", "approved").select("id");

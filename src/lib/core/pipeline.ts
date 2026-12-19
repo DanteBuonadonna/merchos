@@ -1,7 +1,8 @@
 import { randomBytes } from "crypto";
 import { admin } from "@/lib/supabase/admin";
 import { crawlSite } from "@/lib/adapters/crawler";
-import { llmJson } from "@/lib/adapters/llm";
+import sharp from "sharp";
+import { llmJson, imageBlock } from "@/lib/adapters/llm";
 import { Printify } from "@/lib/adapters/printify";
 import { readSecret } from "@/lib/crypto";
 import { logUsage, PRICES, campaignSpend } from "@/lib/usage";
@@ -150,6 +151,7 @@ async function makeDesigns(agency: Agency, p: any) {
   if (!list.length) throw new Error("Add at least one product in Settings");
 
   const margin = Number(p.campaign.margin ?? agency.default_margin);
+  const notes: string[] = [];
   await db.from("designs").delete().eq("prospect_id", p.id); // a retried step starts clean
 
   // Artwork made in the art step, uploaded to Printify on first use.
@@ -191,11 +193,19 @@ async function makeDesigns(agency: Agency, p: any) {
     }
     const titles = variantCache.get(key)!;
     const ids: number[] = t.variant_ids.filter((id: number) => titles.has(id));
-    // Patch hats print on a light leather/fabric patch whatever the hat color, so they always take the dark-ink art.
+    // Products are offered in light colors only: the artwork is made for light fabric.
+    // Patch hats are judged by the patch color (the art prints on the patch), other products by garment color.
     const bp = await pf.blueprint(t.blueprint_id).catch(() => null);
     const onPatch = /patch/i.test(`${bp?.title ?? ""} ${t.label}`);
-    const darkIds = onPatch ? [] : ids.filter((id) => isDarkColor(colorOf(titles.get(id)!)));
-    const lightIds = ids.filter((id) => !darkIds.includes(id));
+    const lightPatch = /(light brown|tan|natural|beige|cream|khaki|white|sand)\s+patch/i;
+    const lightIds = ids.filter((id) => {
+      const title = titles.get(id)!;
+      return onPatch ? lightPatch.test(title) : !isDarkColor(colorOf(title));
+    });
+    if (!lightIds.length) {
+      notes.push(`${t.label}: no light ${onPatch ? "patch" : "garment"} colors chosen in Settings, so it was skipped.`);
+      continue;
+    }
 
     // Up to two looks per product: the first chest-mark look and the first feature look the product allows.
     const allowed = (t.looks?.length ? t.looks : ["left_chest"]).map((k: string) => lookByKey(k)).filter(Boolean) as Look[];
@@ -204,40 +214,40 @@ async function makeDesigns(agency: Agency, p: any) {
     const looks = [firstMark, firstFeature].filter(Boolean) as Look[];
 
     for (const look of looks) {
-      const printAreas = [];
-      for (const [group, ground] of [[darkIds, "dark"], [lightIds, "light"]] as const) {
-        if (!group.length) continue;
-        const placeholders = [];
-        for (const pl of look.placements as Placement[]) {
-          const area = areaCache.get(key)!.get(group[0])?.find((a) => a.position === pl.position);
-          const asset = byKind.get(`${pl.art}_${ground}`);
-          const f = fit(pl, area, asset ? { width: asset.width, height: asset.height } : undefined);
-          placeholders.push({ position: pl.position, images: [{ id: await printifyId(pl.art, ground), x: f.x, y: f.y, scale: f.scale, angle: 0 }] });
-        }
-        printAreas.push({ variant_ids: group, placeholders });
+      const placeholders = [];
+      for (const pl of look.placements as Placement[]) {
+        const area = areaCache.get(key)!.get(lightIds[0])?.find((a) => a.position === pl.position);
+        const asset = byKind.get(`${pl.art}_light`);
+        const f = fit(pl, area, asset ? { width: asset.width, height: asset.height } : undefined);
+        placeholders.push({ position: pl.position, images: [{ id: await printifyId(pl.art, "light"), x: f.x, y: f.y, scale: f.scale, angle: 0 }] });
       }
+      const printAreas = [{ variant_ids: lightIds, placeholders }];
       if (!printAreas.length) continue;
       const product = await pf.createProduct(agency.printify_shop_id, {
         title: `${p.business.name} — ${t.label}, ${look.label} (concept)`,
         description: `Concept by ${agency.name}. Not for sale.`,
         blueprintId: t.blueprint_id,
         providerId: t.print_provider_id,
-        variantIds: ids,
+        variantIds: lightIds,
         priceCents: 9999,
         printAreas,
       });
       const full = product.images?.length ? product : await pf.product(agency.printify_shop_id, product.id);
       const enabled = full.variants.filter((v) => v.is_enabled);
       const cost = Math.min(...enabled.map((v) => v.cost)) / 100;
-      // Lead with a dark-garment mockup, then other angles (back view for back prints).
-      const firstDark = darkIds[0];
+      // Lead with a white (or lightest) garment mockup, then other angles (back view for back prints).
+      const lead = lightIds.find((id) => /white|natural|ivory/i.test(titles.get(id)!)) ?? lightIds[0];
       const wantsBack = look.placements.some((pl) => pl.position === "back");
       const mockups = [...full.images]
         .sort((a, b) =>
-          Number(b.variant_ids.includes(firstDark)) - Number(a.variant_ids.includes(firstDark)) ||
+          Number(b.variant_ids.includes(lead)) - Number(a.variant_ids.includes(lead)) ||
           (wantsBack ? Number(b.position === "back") - Number(a.position === "back") : 0) ||
           Number(b.is_default) - Number(a.is_default))
         .slice(0, 4).map((i) => i.src);
+
+      // The software checks its own work: Claude compares the product photo with the artwork.
+      const artAsset = byKind.get(`${look.placements.find((pl) => pl.art === "feature")?.art ?? "mark"}_light`);
+      const qa = await checkMockup(agency.id, p.id, mockups[0], artAsset?.storage_path, `${t.label}, ${look.label}`);
 
       await db.from("designs").insert({
         agency_id: agency.id, prospect_id: p.id, template_id: t.id, look: look.key,
@@ -246,15 +256,57 @@ async function makeDesigns(agency: Agency, p: any) {
         variants: enabled.map((v) => ({ id: v.id, title: v.title, cost_cents: v.cost })),
         unit_cost: cost, unit_price: unitPrice(cost, Number(agency.shipping_per_unit), margin),
         uses_their_logo: !!p.brand?.logo_ok,
+        status: qa ? "qa_failed" : "concept", qa_note: qa || null,
       });
     }
+  }
+
+  const { data: made } = await db.from("designs").select("status, qa_note").eq("prospect_id", p.id);
+  await db.from("prospects").update({ brand: { ...(p.brand ?? {}), design_notes: notes } }).eq("id", p.id);
+  if (!made?.some((d) => d.status === "concept")) {
+    throw new Error(`Every mockup failed the automatic check (${(made ?? []).map((d) => d.qa_note).filter(Boolean).join("; ") || notes.join("; ") || "no products made"}). Click Redo artwork.`);
+  }
+}
+
+/**
+ * Claude looks at the finished product photo next to the artwork and says whether it is good
+ * enough to show a customer. Returns "" when it passes, or the reason it was held back.
+ */
+async function checkMockup(agencyId: string, prospectId: string, mockupUrl: string | undefined, artPath: string | undefined, label: string) {
+  if (!mockupUrl || !artPath) return "No mockup was produced";
+  const db = admin();
+  try {
+    const [mockRes, art] = await Promise.all([
+      fetch(mockupUrl),
+      db.storage.from("assets").download(artPath),
+    ]);
+    if (!mockRes.ok || !art.data) return "";
+    const toJpeg = (b: Buffer) => sharp(b).flatten({ background: "#ffffff" }).resize({ width: 800, height: 800, fit: "inside" }).jpeg({ quality: 80 }).toBuffer();
+    const [mock, artImg] = await Promise.all([
+      toJpeg(Buffer.from(await mockRes.arrayBuffer())),
+      toJpeg(Buffer.from(await art.data.arrayBuffer())),
+    ]);
+    const r = await llmJson<{ pass: boolean; problem: string }>(
+      "You are the quality check at a merch studio. You decide if a product photo is good enough to show a paying customer. Be strict but fair: small chest prints are meant to be small.",
+      [
+        { type: "text", text: "Image 1: the artwork." }, imageBlock(artImg, "image/jpeg"),
+        { type: "text", text: `Image 2: the product photo (${label}).` }, imageBlock(mock, "image/jpeg"),
+        { type: "text", text: "Fail it if: the print is hard to see against the product, any part of the artwork is cut off, it is placed oddly (off-center, too low, over a seam or pocket), or it is not the same artwork as image 1. Otherwise pass." },
+      ],
+      { type: "object", properties: { pass: { type: "boolean" }, problem: { type: "string", description: "Short reason if it fails, empty if it passes" } }, required: ["pass", "problem"] },
+      300,
+    );
+    await logUsage(agencyId, "anthropic", "mockup_check", PRICES.llm_call, prospectId);
+    return r.pass ? "" : (r.problem || "Failed the mockup check");
+  } catch {
+    return ""; // a check that can't run never blocks the pipeline
   }
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function draftOutreach(agency: Agency, p: any) {
   const db = admin();
-  const { data: designs } = await db.from("designs").select("*, template:product_templates(label)").eq("prospect_id", p.id);
+  const { data: designs } = await db.from("designs").select("*, template:product_templates(label)").eq("prospect_id", p.id).neq("status", "qa_failed");
   const token = randomBytes(18).toString("base64url");
   await db.from("proposals").upsert({
     agency_id: agency.id, prospect_id: p.id, token, qty_tiers: tiersFor(agency.min_order_qty),

@@ -20,7 +20,7 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
     db.from("designs").select("*, template:product_templates(label)").eq("prospect_id", id).order("created_at"),
     db.from("proposals").select("*").eq("prospect_id", id).maybeSingle(),
     db.from("outreach_messages").select("*").eq("prospect_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
-    db.from("assets").select("kind, storage_path").eq("prospect_id", id).in("kind", ["mark_light", "feature_light", "mark_dark", "feature_dark"]),
+    db.from("assets").select("kind, storage_path").eq("prospect_id", id).in("kind", ["mark_light", "feature_light"]),
   ]);
   const artUrl = (path: string) => `${env.supabaseUrl}/storage/v1/object/public/assets/${path}`;
   const ART_LABEL: Record<string, string> = { mark_light: "Chest mark", feature_light: "Feature graphic", mark_dark: "Chest mark, dark garments", feature_dark: "Feature graphic, dark garments" };
@@ -80,8 +80,8 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
             <h2 className="text-xl font-extrabold">Artwork</h2>
             <form action={redo}><SubmitButton pending="Clearing…" done="Cleared. Run Design and draft on the campaign">Redo artwork</SubmitButton></form>
           </div>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {["mark_light", "feature_light", "mark_dark", "feature_dark"].map((k) => {
+          <div className="grid grid-cols-2 gap-3 md:max-w-2xl">
+            {["mark_light", "feature_light"].map((k) => {
               const a = art.find((x) => x.kind === k);
               if (!a) return null;
               return (
@@ -109,10 +109,12 @@ export default async function Prospect({ params }: { params: Promise<{ id: strin
                   <b>{d.template.label}{d.look ? `, ${(lookByKey(d.look)?.label ?? d.look).toLowerCase()}` : ""}</b>
                   <span className="text-sm">{money(Number(d.unit_price))} <span className="text-neutral-400">(cost {money(Number(d.unit_cost))})</span></span>
                 </div>
+                {d.status === "qa_failed" && <p className="mt-1 text-xs font-semibold text-red-700">Held back by the automatic check: {d.qa_note}. Not shown to the customer.</p>}
                 {!d.uses_their_logo && <p className="mt-1 text-xs text-amber-700">No printable logo found, so this uses a text version of their name.</p>}
               </div>
             ))}
           </div>
+          {((p.brand?.design_notes ?? []) as string[]).map((n) => <p key={n} className="text-xs text-amber-700">{n}</p>)}
           {prop && <p className="text-sm">Proposal page: <a className="font-semibold text-[var(--brand)] underline" href={`${env.appUrl}/p/${prop.token}`} target="_blank">{`${env.appUrl}/p/${prop.token}`}</a> · viewed {prop.view_count} times</p>}
         </section>
       )}

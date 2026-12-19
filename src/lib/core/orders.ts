@@ -24,7 +24,7 @@ export async function acceptProposal(input: AcceptInput) {
   if (!input.agreeTerms || !input.logoAuthorized) throw new Error("Please accept the terms and confirm you may use the branding");
   if (!input.signerName.trim()) throw new Error("Type your name to sign");
 
-  const { data: designs } = await db.from("designs").select("*, template:product_templates(label)").eq("prospect_id", prop.prospect_id);
+  const { data: designs } = await db.from("designs").select("*, template:product_templates(label)").eq("prospect_id", prop.prospect_id).neq("status", "qa_failed");
   const byId = new Map((designs ?? []).map((d) => [d.id, d]));
   const lines = input.items.filter((i) => i.qty > 0).map((i) => {
     const d = byId.get(i.designId);

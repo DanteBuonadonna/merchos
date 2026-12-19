@@ -6,8 +6,8 @@ import { cutOutBackground, prepareLogo, inkMask, paintMask, ensureContrast } fro
 import { logUsage, PRICES } from "@/lib/usage";
 import type { Agency } from "@/lib/session";
 
-/** The two artworks every business gets, each in a version for light and for dark garments. */
-export const ART_KINDS = ["mark_light", "feature_light", "mark_dark", "feature_dark"] as const;
+/** The two artworks every business gets. Products are offered in light garment colors only, so one version each. */
+export const ART_KINDS = ["mark_light", "feature_light"] as const;
 export type ArtKind = (typeof ART_KINDS)[number];
 type Brief = { prompt: string; texts: string[] };
 type Briefs = { mark: Brief; feature: Brief };
@@ -34,6 +34,8 @@ House style: understated and premium, like a good streetwear or heritage brand. 
 You write image-generation prompts for two artworks:
 1. "mark": a small chest or hat mark. One ink color only, drawn as ink on nothing: no filled circles, boxes or badges behind the lettering, no white fills anywhere; the garment color shows through every gap. Bold simple shapes and lettering that embroider cleanly. Two text lines at most.
 2. "feature": a back or full-front graphic. Two or three ink colors. A vintage or retro illustration tied to what the business is and where it is, with the name set in strong lettering.
+Never draw buildings, storefronts, houses, bridges, landmarks, street scenes or people: you don't know what their place or their people look like, and a wrong building is worse than none. Use objects and symbols instead (drinks, food, tools of their trade, animals, plants, local nature, simple badges of motifs).
+All art prints on light garments (white, natural, light grey), so use medium-to-dark inks that read clearly on white; no white or cream as a main ink.
 Rules: use the exact business name as given (fix only obvious ALL-CAPS shouting into a nicer case if it suits the style). Only add the town and state as secondary text. Never invent dates, slogans or facts. Put every word that must appear in the art in double quotes inside the prompt, and list each of them in "texts".`,
     `Business: ${p.business.name}
 Type: ${(p.business.types ?? []).slice(0, 4).join(", ")}
