@@ -6,7 +6,7 @@ import Reveal from "@/components/site/Reveal";
 import PressRun from "@/components/site/PressRun";
 import PricingTable from "@/components/site/PricingTable";
 import Faq from "@/components/site/Faq";
-import { DEMO_BRANDS, Emblem, Tee } from "@/components/site/Emblem";
+import { DEMO } from "@/components/site/demo";
 import { RegMark } from "@/components/Logo";
 
 export const metadata: Metadata = {
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 };
 
 const STEPS = [
-  { title: "Find", body: "Pick a kind of business and a town. MerchOS pulls the ones doing well from Google, skips chains, and finds a way to reach each one.", tag: "Bars in Cape May, NJ · 50 found" },
+  { title: "Find", body: "Pick a kind of business and a town. MerchOS pulls the ones doing well from Google, skips chains, and finds a way to reach each one.", tag: "Coffee shops in Boston · 50 found" },
   { title: "Design", body: "It reads their site and logo, then draws two original pieces: a clean chest mark and a big feature graphic. Every word is spell-checked before you see it.", tag: "2 artworks · 5 products · checked" },
   { title: "Pitch", body: "Each business gets its own proposal page, a lookbook PDF, and a message written for them: email, contact form, Instagram or Facebook.", tag: "Copy message · open DM · done" },
   { title: "Get paid", body: "They pick sizes, sign and pay online. The money goes to your Stripe; Printify prints and ships. You never touch a box.", tag: "Paid · printing · shipped" },
@@ -42,7 +42,7 @@ export default function Home() {
         <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-5 pt-16 pb-20 lg:grid-cols-[1fr_1.05fr] lg:pt-24 lg:pb-28">
           <div className="grid content-start gap-7">
             <span className="inline-flex w-fit items-center gap-2 rounded-full border border-white/15 px-3 py-1 text-xs text-white/70"><span className="size-1.5 rounded-full bg-cyan" />Merch agency software</span>
-            <h1 className="display text-[56px] leading-[0.9] sm:text-[84px]">Find the bar.<br />Design the shirt.<br /><span className="text-cyan">Send the deal.</span></h1>
+            <h1 className="display text-[56px] leading-[0.9] sm:text-[84px]">Find the business.<br />Design the merch.<br /><span className="text-cyan">Send the deal.</span></h1>
             <p className="max-w-lg text-lg leading-relaxed text-white/70">MerchOS finds local businesses that are doing well, designs merch with their branding, puts it on real products and sends a proposal they can order and pay from. Printing and shipping are handled.</p>
             <div className="flex flex-wrap items-center gap-3">
               <Link href="/login?start=1" className="btn-primary min-h-12 px-6 text-base">Start free with 50 businesses</Link>
@@ -55,10 +55,11 @@ export default function Home() {
         {/* Marquee of finished work */}
         <div className="relative border-t border-white/10 py-6">
           <div className="flex w-max gap-6 [animation:marquee_40s_linear_infinite] motion-reduce:[animation:none]">
-            {[...DEMO_BRANDS, ...DEMO_BRANDS].map((b, i) => (
-              <div key={i} className="flex items-center gap-3 rounded-lg bg-white/5 px-4 py-3">
-                <span className="grid size-14 place-items-center rounded-full bg-white p-1"><Emblem b={b} id={`mq-${i}`} className="size-full" /></span>
-                <span className="text-sm text-white/70">{b.name}</span>
+            {[...DEMO, ...DEMO].map((d, i) => (
+              <div key={i} className="flex items-center gap-3 rounded-lg bg-white/5 py-2 pr-5 pl-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={d.img} alt="" className="size-14 rounded-md object-cover" loading="lazy" />
+                <span className="grid"><span className="text-sm font-semibold text-white/90">{d.name}</span><span className="text-xs text-white/50">{d.kind}</span></span>
               </div>
             ))}
           </div>
@@ -112,10 +113,13 @@ export default function Home() {
             </ul>
           </div>
           <div data-reveal className="grid grid-cols-2 gap-4">
-            {DEMO_BRANDS.slice(0, 4).map((b, i) => (
-              <figure key={b.name} className={`grid gap-2 rounded-xl border border-line bg-steel p-3 ${i % 2 ? "translate-y-8" : ""}`}>
-                <Tee color={i === 3 ? "#e9e4d8" : "#ffffff"}><Emblem b={b} id={`see-${i}`} className="w-full" /></Tee>
-                <figcaption className="flex justify-between px-1 text-xs"><span className="font-semibold">{b.name}</span><span className="figure text-sm">from $17.99</span></figcaption>
+            {[DEMO[0], DEMO[1], DEMO[4], DEMO[2]].map((d, i) => (
+              <figure key={d.name} className={`grid gap-2 ${i % 2 ? "translate-y-10" : ""}`}>
+                <div className="overflow-hidden rounded-xl border border-line bg-[#dfe5ea]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={d.img} alt={`${d.name} ${d.product.toLowerCase()}`} className="aspect-square w-full object-cover transition-transform duration-700 hover:scale-[1.03]" loading="lazy" />
+                </div>
+                <figcaption className="flex items-baseline justify-between gap-2 px-1 text-sm"><span className="grid"><span className="font-semibold">{d.name}</span><span className="text-xs text-ink-3">{d.product}</span></span><span className="figure whitespace-nowrap text-base">from {d.price}</span></figcaption>
               </figure>
             ))}
           </div>
