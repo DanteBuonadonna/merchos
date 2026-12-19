@@ -5,6 +5,7 @@ import { readSecret, saveSecret } from "@/lib/crypto";
 import { Printify } from "@/lib/adapters/printify";
 import TemplateBuilder from "@/components/TemplateBuilder";
 import { lookByKey } from "@/lib/catalog";
+import SubmitButton from "@/components/SubmitButton";
 
 async function saveAgency(form: FormData) {
   "use server";
@@ -49,54 +50,74 @@ export default async function Settings() {
   const hasGoogle = !!(await readSecret(agency.id, "google_refresh_token"));
 
   return (
-    <div className="grid gap-6">
-      <h1 className="text-2xl font-extrabold">Settings</h1>
+    <div className="grid gap-8">
+      <header className="grid gap-2">
+        <h1 className="h-page">Settings</h1>
+        <p className="hint">Your studio details, Printify, and the products you offer.</p>
+      </header>
 
-      <form action={saveAgency} className="card grid gap-4">
-        <h2 className="text-lg font-bold">Your agency</h2>
+      <form action={saveAgency} className="panel grid gap-5 p-5">
+        <h2 className="h-section">Studio</h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="label">Agency name<input name="name" defaultValue={agency.name} className="input" /></label>
-          <label className="label">Brand color<input name="brand_color" defaultValue={agency.brand_color ?? "#2747d6"} className="input" /></label>
-          <label className="label">Your name (sender)<input name="sender_name" defaultValue={agency.sender_name ?? ""} className="input" /></label>
+          <label className="label">Studio name<input name="name" defaultValue={agency.name} className="input" /></label>
+          <label className="label">Accent color on proposal pages<input name="brand_color" defaultValue={agency.brand_color ?? "#0089cc"} className="input" /></label>
+          <label className="label">Your name, as the sender<input name="sender_name" defaultValue={agency.sender_name ?? ""} className="input" /></label>
           <label className="label">Sending email (your Google account)<input name="sender_email" defaultValue={agency.sender_email ?? ""} className="input" /></label>
-          <label className="label sm:col-span-2">Business postal address (required by law in sales emails)<input name="postal_address" defaultValue={agency.postal_address ?? ""} className="input" /></label>
+          <label className="label sm:col-span-2">Business postal address, required in sales email<input name="postal_address" defaultValue={agency.postal_address ?? ""} className="input" /></label>
           <label className="label sm:col-span-2">Email signature<textarea name="email_signature" defaultValue={agency.email_signature ?? ""} className="input" rows={3} /></label>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
           <label className="label">Default margin %<input name="default_margin" type="number" defaultValue={Math.round(agency.default_margin * 100)} className="input" /></label>
-          <label className="label">Shipping estimate per piece ($)<input name="shipping_per_unit" type="number" step="0.01" defaultValue={agency.shipping_per_unit} className="input" /></label>
+          <label className="label">Shipping per piece ($)<input name="shipping_per_unit" type="number" step="0.01" defaultValue={agency.shipping_per_unit} className="input" /></label>
           <label className="label">Minimum order (pieces)<input name="min_order_qty" type="number" defaultValue={agency.min_order_qty} className="input" /></label>
         </div>
-        <p className="text-sm text-neutral-600">Gmail sending: {hasGoogle ? "connected" : "not connected. Sign out and sign in again with Google and allow sending."}</p>
-        <button className="btn-primary justify-self-start">Save</button>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+          <span className="inline-flex items-center gap-2 text-sm text-ink-2"><span className={`size-2 rounded-full ${hasGoogle ? "bg-ok" : "bg-warn"}`} />{hasGoogle ? "Gmail sending connected" : "Gmail not connected: sign out, sign in again and allow sending"}</span>
+          <SubmitButton className="btn-primary" pending="Saving" done="Saved">Save studio</SubmitButton>
+        </div>
       </form>
 
-      <form action={connectPrintify} className="card grid gap-4">
-        <h2 className="text-lg font-bold">Printify</h2>
-        <p className="text-sm text-neutral-600">In Printify, go to My account → Connections → API tokens, create a token, and paste it here. It is stored encrypted.</p>
-        <label className="label">API token {token && <span className="text-green-700">(saved; paste a new one to replace it)</span>}<input name="token" type="password" autoComplete="off" className="input" /></label>
-        {pfError && <p className="text-sm text-red-600">{pfError}</p>}
-        {!!shops.length && (
-          <label className="label">Shop to create concept products in
-            <select name="shop_id" defaultValue={agency.printify_shop_id ?? ""} className="input">
-              <option value="">Choose a shop</option>
-              {shops.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
-            </select>
-          </label>
+      <form action={connectPrintify} className="panel grid gap-5 p-5">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="h-section">Printify</h2>
+          <span className="inline-flex items-center gap-2 text-sm text-ink-2"><span className={`size-2 rounded-full ${token && agency.printify_shop_id ? "bg-ok" : "bg-warn"}`} />{token ? (agency.printify_shop_id ? "Connected" : "Pick a shop") : "Not connected"}</span>
+        </div>
+        <p className="hint">In Printify, open My account, then Connections, and create an API token. Paste it here; it&apos;s stored encrypted.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="label">API token {token && <span className="font-normal text-ink-3">(saved, paste a new one to replace it)</span>}<input name="token" type="password" autoComplete="off" className="input" /></label>
+          {!!shops.length && (
+            <label className="label">Shop for concept products
+              <select name="shop_id" defaultValue={agency.printify_shop_id ?? ""} className="input">
+                <option value="">Choose a shop</option>
+                {shops.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+        {pfError && <p className="text-sm text-bad">{pfError}</p>}
+        <SubmitButton className="btn-ghost justify-self-start" pending="Saving" done="Saved">Save Printify</SubmitButton>
+      </form>
+
+      <section className="panel grid gap-5 p-5">
+        <div className="grid gap-1">
+          <h2 className="h-section">Products you offer</h2>
+          <p className="hint">Each product is a Printify blank, its colors and the placements you allow. Every business gets its artwork on each one.</p>
+        </div>
+        {!!templates?.length && (
+          <table className="table-run">
+            <tbody>
+              {(templates ?? []).filter((t) => t.looks?.length && t.dark_garment === null).map((t) => (
+                <tr key={t.id}>
+                  <td className="font-medium">{t.label}</td>
+                  <td className="text-ink-2">{t.variant_ids.length} variants</td>
+                  <td className="text-ink-2">{(t.looks ?? []).map((k: string) => lookByKey(k)?.label ?? k).join(", ")}</td>
+                  <td className="text-right"><form action={removeTemplate}><input type="hidden" name="id" value={t.id} /><button className="text-sm font-medium text-ink-3 hover:text-bad">Remove</button></form></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
-        <button className="btn-primary justify-self-start">Save Printify</button>
-      </form>
-
-      <section className="card grid gap-4">
-        <h2 className="text-lg font-bold">Products you offer</h2>
-        <p className="text-sm text-neutral-600">Each product is a Printify blank, its colors and the looks you allow. The app puts every business&apos;s logo on each one.</p>
-        <ul className="grid gap-2">
-          {(templates ?? []).filter((t) => t.looks?.length && t.dark_garment === null).map((t) => (
-            <li key={t.id} className="flex items-center justify-between rounded-xl border border-neutral-200 px-3 py-2">
-              <span><b>{t.label}</b> <span className="text-sm text-neutral-500">· {t.variant_ids.length} variants · {(t.looks ?? []).map((k: string) => lookByKey(k)?.label ?? k).join(", ")}</span></span>
-              <form action={removeTemplate}><input type="hidden" name="id" value={t.id} /><button className="text-sm font-semibold text-red-700">Remove</button></form>
-            </li>
-          ))}
-        </ul>
-        {token ? <TemplateBuilder /> : <p className="text-sm text-amber-700">Connect Printify to add products.</p>}
+        {token ? <TemplateBuilder /> : <p className="text-sm text-warn">Connect Printify to add products.</p>}
       </section>
     </div>
   );

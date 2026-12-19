@@ -45,12 +45,12 @@ export default function AcceptForm({ token, minQty, tiers, designs, terms, terms
   return (
     <form onSubmit={submit} className="grid gap-6">
       <section className="card grid gap-6">
-        <h2 className="text-xl font-extrabold">Build your order</h2>
+        <h2 className="display text-xl">Build your order</h2>
         {designs.map((d) => {
           const colors = [...new Set(d.variants.map((v) => split(v.title).color))];
           const sizes = d.variants.filter((v) => split(v.title).color === color[d.id]).sort((a, b) => SIZE_ORDER.indexOf(split(a.title).size) - SIZE_ORDER.indexOf(split(b.title).size));
           return (
-            <div key={d.id} className="grid gap-3 border-t border-neutral-100 pt-4">
+            <div key={d.id} className="grid gap-3 border-t border-steel-2 pt-4">
               <div className="flex flex-wrap items-center gap-3"><b>{d.label}</b>
                 {colors.length > 1 && (
                   <select id={`color-${d.id}`} className="input w-auto" value={color[d.id]} onChange={(e) => setColor({ ...color, [d.id]: e.target.value })}>
@@ -68,14 +68,14 @@ export default function AcceptForm({ token, minQty, tiers, designs, terms, terms
             </div>
           );
         })}
-        <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-neutral-100 p-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-md bg-steel p-4">
           <span>{total} pieces{disc ? ` · ${Math.round(disc * 100)}% off` : ""}{total < minQty ? ` · minimum ${minQty}` : ""}</span>
-          <span className="text-2xl font-extrabold">${subtotal.toFixed(2)}</span>
+          <span className="figure text-2xl">${subtotal.toFixed(2)}</span>
         </div>
       </section>
 
       <section className="card grid gap-4">
-        <h2 className="text-xl font-extrabold">Shipping</h2>
+        <h2 className="display text-xl">Shipping</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           {field("first_name", "First name")}{field("last_name", "Last name")}
           {field("email", "Email", "email")}{field("phone", "Phone", "tel", false)}
@@ -85,10 +85,10 @@ export default function AcceptForm({ token, minQty, tiers, designs, terms, terms
       </section>
 
       <section className="card grid gap-4">
-        <h2 className="text-xl font-extrabold">Agreement</h2>
-        <div className="max-h-56 overflow-y-auto rounded-xl bg-neutral-50 p-4 text-sm leading-relaxed text-neutral-700">
+        <h2 className="display text-xl">Agreement</h2>
+        <div className="max-h-56 overflow-y-auto rounded-md bg-steel p-4 text-sm leading-relaxed text-ink-2">
           {terms.map((t, i) => <p key={i} className="mb-2">{t}</p>)}
-          <p className="text-xs text-neutral-500">Version {termsVersion}</p>
+          <p className="text-xs text-ink-3">Version {termsVersion}</p>
         </div>
         <label className="flex items-start gap-2 text-sm"><input id="agree" type="checkbox" className="mt-1 size-4" checked={agree} onChange={(e) => setAgree(e.target.checked)} />I agree to these terms.</label>
         <label className="flex items-start gap-2 text-sm"><input id="logo-ok" type="checkbox" className="mt-1 size-4" checked={logoOk} onChange={(e) => setLogoOk(e.target.checked)} />I own or am authorized to use the logo and name shown in these designs.</label>

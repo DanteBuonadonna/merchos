@@ -37,6 +37,25 @@ function parse(html: string, base: string): SiteInfo {
     try { return new URL(u, base).toString(); } catch { return undefined; }
   };
   const emails = new Set<string>();
+  // Cloudflare scrambles emails on many small-business sites; the key is the first byte.
+  $("[data-cfemail]").each((_, el) => {
+    const hex = $(el).attr("data-cfemail") ?? "";
+    const key = parseInt(hex.slice(0, 2), 16);
+    let out = "";
+    for (let i = 2; i < hex.length; i += 2) out += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16) ^ key);
+    if (out.includes("@")) emails.add(out.toLowerCase());
+  });
+  $('a[href*="/cdn-cgi/l/email-protection#"]').each((_, a) => {
+    const hex = ($(a).attr("href") ?? "").split("#")[1] ?? "";
+    const key = parseInt(hex.slice(0, 2), 16);
+    let out = "";
+    for (let i = 2; i < hex.length; i += 2) out += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16) ^ key);
+    if (out.includes("@")) emails.add(out.toLowerCase());
+  });
+  // Structured data ("email" in JSON-LD), which many site builders add for Google.
+  $('script[type="application/ld+json"]').each((_, el) => {
+    for (const m of ($(el).html() ?? "").matchAll(/"email"\s*:\s*"(?:mailto:)?([^"\s]+@[^"\s]+)"/gi)) emails.add(m[1].toLowerCase());
+  });
   $('a[href^="mailto:"]').each((_, a) => {
     const e = ($(a).attr("href") ?? "").replace(/^mailto:/i, "").split("?")[0].trim();
     if (e) emails.add(e.toLowerCase());
@@ -46,6 +65,9 @@ function parse(html: string, base: string): SiteInfo {
   $("br, p, div, li, span, a, td, h1, h2, h3, h4, h5, h6, footer, header, section").each((_, el) => { $(el).append(" "); });
   const bodyText = $("body").text().replace(/\s+/g, " ");
   for (const m of bodyText.match(EMAIL_RE) ?? []) emails.add(m.toLowerCase());
+  // Written-out addresses: "info [at] bar [dot] com", "info(at)bar.com".
+  const spelled = bodyText.replace(/\s*[\[(]\s*at\s*[\])]\s*/gi, "@").replace(/\s*[\[(]\s*dot\s*[\])]\s*/gi, ".");
+  for (const m of spelled.match(EMAIL_RE) ?? []) emails.add(m.toLowerCase());
 
   let instagram: string | undefined;
   $('a[href*="instagram.com/"]').each((_, a) => {
@@ -99,7 +121,9 @@ export async function crawlSite(website: string): Promise<SiteInfo | null> {
   if (!home) return null;
   const info = parse(home.html, home.finalUrl);
   if (!info.emails.length) {
-    for (const path of ["/contact", "/contact-us", "/about"]) {
+    // Pages where small businesses usually put an address, plus any contact link the homepage has.
+    const paths = [info.contactUrl, "/contact", "/contact-us", "/about", "/about-us", "/private-events", "/events", "/catering", "/info"].filter(Boolean) as string[];
+    for (const path of [...new Set(paths)].slice(0, 6)) {
       const page = await get(new URL(path, home.finalUrl).toString(), 7000);
       if (!page) continue;
       const more = parse(page.html, page.finalUrl);

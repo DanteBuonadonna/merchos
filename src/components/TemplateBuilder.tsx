@@ -76,7 +76,7 @@ export default function TemplateBuilder() {
   };
 
   return (
-    <div className="grid gap-4 rounded-xl bg-neutral-50 p-4">
+    <div className="grid gap-4 rounded-md bg-steel p-4">
       <b>Add a product</b>
       {!bp ? (
         <>
@@ -84,14 +84,14 @@ export default function TemplateBuilder() {
             <span className="text-sm font-medium">Recommended</span>
             <div className="flex flex-wrap gap-2">
               {RECOMMENDED.map((r) => (
-                <button key={r.search} onClick={() => setQ(r.search)} className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-left text-sm hover:border-[var(--brand)]">
-                  <b>{r.label}</b><div className="text-xs text-neutral-500">{r.why}</div>
+                <button key={r.search} onClick={() => setQ(r.search)} className="rounded-md border border-line bg-white px-3 py-2 text-left text-sm hover:border-[var(--brand)]">
+                  <b>{r.label}</b><div className="text-xs text-ink-3">{r.why}</div>
                 </button>
               ))}
             </div>
           </div>
           <input className="input" placeholder="Or search Printify, e.g. embroidered polo, beanie, tote" value={q} onChange={(e) => setQ(e.target.value)} />
-          {loading && <p className="text-sm text-neutral-500">Searching…</p>}
+          {loading && <p className="text-sm text-ink-3">Searching…</p>}
           <ul className="grid max-h-72 gap-1 overflow-y-auto">
             {bps.map((b) => {
               const rec = recommendedFor(b);
@@ -99,7 +99,7 @@ export default function TemplateBuilder() {
                 <li key={b.id}>
                   <button className="w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-white" onClick={() => pickBp(b)}>
                     {rec && <span className="mr-2 rounded-full bg-[var(--brand)] px-2 py-0.5 text-xs font-semibold text-white">Recommended</span>}
-                    <b>{b.title}</b> <span className="text-neutral-500">{b.brand} {b.model}</span>
+                    <b>{b.title}</b> <span className="text-ink-3">{b.brand} {b.model}</span>
                   </button>
                 </li>
               );
@@ -108,9 +108,9 @@ export default function TemplateBuilder() {
         </>
       ) : (
         <div className="grid gap-4">
-          <div className="text-sm">Product: <b>{bp.title}</b> <span className="text-neutral-500">{bp.brand} {bp.model}</span> <button className="ml-2 text-[var(--brand)]" onClick={() => setBp(null)}>change</button></div>
+          <div className="text-sm">Product: <b>{bp.title}</b> <span className="text-ink-3">{bp.brand} {bp.model}</span> <button className="ml-2 text-[var(--brand)]" onClick={() => setBp(null)}>change</button></div>
           <label className="label">Name shown to customers<input className="input" value={label} onChange={(e) => setLabel(e.target.value)} /></label>
-          <label className="label">Print provider <span className="font-normal text-neutral-500">(pick one in the US; for hoodies and hats, one that offers embroidery)</span>
+          <label className="label">Print provider <span className="font-normal text-ink-3">(pick one in the US; for hoodies and hats, one that offers embroidery)</span>
             <select className="input" value={prov ?? ""} onChange={(e) => pickProv(Number(e.target.value))}>
               <option value="">Choose</option>
               {provs.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
@@ -118,12 +118,12 @@ export default function TemplateBuilder() {
           </label>
           {!!allColors.length && (
             <fieldset className="grid gap-2">
-              <legend className="text-sm font-medium">Colors to offer <span className="font-normal text-neutral-500">(mix light and dark freely; the logo color switches automatically)</span></legend>
+              <legend className="text-sm font-medium">Colors to offer <span className="font-normal text-ink-3">(customers are offered light colors only; dark colors you tick here are skipped)</span></legend>
               <div className="flex flex-wrap gap-2">
                 {allColors.map((c) => (
                   <label key={c} className={`pill cursor-pointer ${colors.includes(c) ? "bg-[var(--brand)] text-white" : ""}`}>
                     <input type="checkbox" className="sr-only" checked={colors.includes(c)} onChange={() => toggle(colors, setColors, c)} />
-                    <span className={`mr-1 inline-block size-2.5 rounded-full border ${isDarkColor(c) ? "bg-neutral-800" : "bg-white"}`} />{c}
+                    <span className={`mr-1 inline-block size-2.5 rounded-full border ${isDarkColor(c) ? "bg-ink" : "bg-white"}`} />{c}
                   </label>
                 ))}
               </div>
@@ -131,7 +131,7 @@ export default function TemplateBuilder() {
           )}
           {!!vars.length && (
             <fieldset className="grid gap-2">
-              <legend className="text-sm font-medium">Looks <span className="font-normal text-neutral-500">(the app picks the 1 or 2 that suit each logo)</span></legend>
+              <legend className="text-sm font-medium">Looks <span className="font-normal text-ink-3">(the app picks the 1 or 2 that suit each logo)</span></legend>
               <div className="flex flex-wrap gap-2">
                 {availLooks.map((l) => (
                   <label key={l.key} className={`pill cursor-pointer ${looks.includes(l.key) ? "bg-[var(--brand)] text-white" : ""}`}>

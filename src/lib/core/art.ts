@@ -5,6 +5,7 @@ import { generateImage, DRAFT_MODELS, BEST_MODELS } from "@/lib/adapters/gemini"
 import { cutOutBackground, prepareLogo, inkMask, paintMask, ensureContrast } from "@/lib/adapters/artwork";
 import { logUsage, PRICES } from "@/lib/usage";
 import type { Agency } from "@/lib/session";
+import { chargeCredit } from "@/lib/credits";
 
 /** The two artworks every business gets. Products are offered in light garment colors only, so one version each. */
 export const ART_KINDS = ["mark_light", "feature_light"] as const;
@@ -127,6 +128,8 @@ export async function makeNextArt(agency: Agency, p: any): Promise<boolean> {
   }
 
   if (!brand.art_briefs) {
+    // The costly part starts here, so this is where a credit is taken (again on a redo).
+    await chargeCredit(agency, p.id, brand.redo_count ? "redo" : "design");
     brand.art_briefs = await writeBriefs(agency, p, !!brand.logo_ok);
     await save({});
     return false;

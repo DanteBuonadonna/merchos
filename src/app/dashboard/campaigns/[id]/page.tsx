@@ -1,17 +1,19 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { requireAgency } from "@/lib/session";
 import { admin } from "@/lib/supabase/admin";
 import { campaignSpend } from "@/lib/usage";
-import RunPanel from "@/components/RunPanel";
-import SubmitButton from "@/components/SubmitButton";
 import { redoArtwork } from "@/lib/core/reset";
-import { revalidatePath } from "next/cache";
+import { MAX_BATCH } from "@/lib/core/discover";
+import { channelsFor } from "@/lib/core/contact";
+import { town } from "@/lib/ui";
+import RunPanel from "@/components/RunPanel";
+import RunBar from "@/components/RunBar";
+import StageDot from "@/components/StageDot";
+import SubmitButton from "@/components/SubmitButton";
 
-const STAGE_LABEL: Record<string, string> = {
-  found: "Found", enriched: "Site read", analyzed: "Making artwork", art_ready: "Artwork ready", designed: "Designed", drafted: "Ready to send",
-  sent: "Sent", replied: "Replied", accepted: "Accepted", paid: "Paid", skipped: "Skipped", lost: "Lost",
-};
+const DONE = ["drafted", "sent", "replied", "accepted", "paid", "lost"];
 
 export default async function Campaign({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -21,7 +23,7 @@ export default async function Campaign({ params }: { params: Promise<{ id: strin
   if (!c) notFound();
   const { data: ps } = await db
     .from("prospects")
-    .select("id, stage, skip_reason, error, business:businesses(name, rating, review_count, email, website)")
+    .select("id, stage, skip_reason, error, contacted_via, business:businesses(name, address, rating, review_count, email, contact_url, instagram, facebook, phone)")
     .eq("campaign_id", id)
     .order("created_at");
   const spend = await campaignSpend(agency.id, id);
@@ -38,44 +40,61 @@ export default async function Campaign({ params }: { params: Promise<{ id: strin
 
   return (
     <div className="grid gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold">{c.name}</h1>
-          <p className="text-neutral-500">{c.industry} · {c.location} · rating {c.min_rating}+ · {c.min_reviews} to {c.max_reviews} reviews</p>
+      <header className="grid gap-3">
+        <Link href="/dashboard" className="text-sm text-ink-2 hover:text-ink">Campaigns</Link>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="grid gap-2">
+            <h1 className="h-page">{c.name}</h1>
+            <p className="hint">{c.industry} in {c.location} · rated {c.min_rating}+ with {c.min_reviews} to {c.max_reviews} reviews · ${spend.toFixed(2)} of ${Number(c.spend_cap_usd).toFixed(0)} spending cap used</p>
+          </div>
+          {!!active.length && <form action={redoAll}><SubmitButton className="btn-ghost btn-sm" pending="Clearing artwork" done="Cleared. Run the batch again">Redo all artwork</SubmitButton></form>}
         </div>
-        <div className="flex items-center gap-2">
-          <form action={redoAll}><SubmitButton pending="Clearing old artwork…" done="Cleared. Click Design and draft">Redo all artwork</SubmitButton></form>
-          <span className="pill">Spent ${spend.toFixed(2)} of ${Number(c.spend_cap_usd).toFixed(0)} cap</span>
-        </div>
-      </div>
-      <RunPanel campaignId={id} prospectIds={active.filter((p) => !["drafted", "sent", "replied", "accepted", "paid"].includes(p.stage)).map((p) => p.id)} hasProspects={!!ps?.length} />
-      <div className="card overflow-x-auto p-0">
-        <table className="w-full min-w-[640px] text-sm">
-          <thead className="text-left text-neutral-500"><tr>{["Business", "Rating", "Email", "Stage", ""].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
-          <tbody>
-            {active.map((p) => {
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const b = p.business as any;
-              return (
-                <tr key={p.id} className="border-t border-neutral-100">
-                  <td className="px-4 py-3 font-semibold">{b.name}</td>
-                  <td className="px-4 py-3">{b.rating} ({b.review_count})</td>
-                  <td className="px-4 py-3">{b.email ?? <span className="text-neutral-400">none found</span>}</td>
-                  <td className="px-4 py-3"><span className="pill">{STAGE_LABEL[p.stage] ?? p.stage}</span>{p.error && <div className="mt-1 max-w-xs text-xs text-red-600">{p.error}</div>}</td>
-                  <td className="px-4 py-3 text-right"><Link className="font-semibold text-[var(--brand)]" href={`/dashboard/prospects/${p.id}`}>Open</Link></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      </header>
+
+      <RunBar stages={active.map((p) => p.stage)} />
+      <RunPanel campaignId={id} maxBatch={MAX_BATCH} hasProspects={!!ps?.length}
+        prospectIds={active.filter((p) => !DONE.includes(p.stage)).map((p) => p.id)} />
+
+      {!!active.length && (
+        <section className="panel overflow-x-auto">
+          <table className="table-run min-w-[720px]">
+            <thead><tr><th>Business</th><th>Google</th><th>How to reach</th><th>Status</th><th /></tr></thead>
+            <tbody>
+              {active.map((p) => {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const b = p.business as any;
+                const ch = channelsFor(b);
+                return (
+                  <tr key={p.id}>
+                    <td><Link href={`/dashboard/prospects/${p.id}`} className="font-semibold hover:text-cyan-deep">{b.name}</Link><div className="text-xs text-ink-3">{town(b.address)}</div></td>
+                    <td className="figure text-sm">{b.rating ?? "–"} <span className="font-normal text-ink-3">({b.review_count ?? 0})</span></td>
+                    <td className="text-sm text-ink-2">{ch.filter((x) => x.key !== "phone").map((x) => x.label.replace(" message", "").replace(" DM", "")).join(", ") || "Phone only"}</td>
+                    <td>
+                      <StageDot stage={p.stage} error={p.error} />
+                      {p.error && <div className="mt-1 max-w-xs text-xs text-bad">{p.error}</div>}
+                    </td>
+                    <td className="text-right"><Link className="btn-ghost btn-sm" href={`/dashboard/prospects/${p.id}`}>Open</Link></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
+
       {!!skipped.length && (
-        <details className="card">
-          <summary className="cursor-pointer font-semibold">{skipped.length} skipped businesses</summary>
-          <ul className="mt-3 grid gap-1 text-sm">
-            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-            {skipped.map((p) => <li key={p.id}><b>{(p.business as any).name}</b>: {p.skip_reason}</li>)}
-          </ul>
+        <details className="panel group">
+          <summary className="cursor-pointer list-none px-5 py-4 text-sm font-medium text-ink-2 hover:text-ink">
+            {skipped.length} skipped, no credits used <span className="text-ink-3 group-open:hidden">· show</span>
+          </summary>
+          <table className="table-run">
+            <tbody>
+              {skipped.map((p) => (
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                <tr key={p.id}><td><Link href={`/dashboard/prospects/${p.id}`} className="font-medium hover:text-cyan-deep">{(p.business as any).name}</Link></td><td className="text-ink-2">{p.skip_reason}</td></tr>
+              ))}
+            </tbody>
+          </table>
         </details>
       )}
     </div>

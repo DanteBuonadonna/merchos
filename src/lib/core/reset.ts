@@ -14,6 +14,7 @@ export async function redoArtwork(agencyId: string, prospectIds: string[]) {
   for (const p of todo) {
     const { art_briefs: _b, art_warnings: _w, ...brand } = (p.brand ?? {}) as Record<string, unknown>;
     void _b; void _w;
+    brand.redo_count = Number(brand.redo_count ?? 0) + 1;
     await db.from("prospects").update({ brand, stage: "analyzed", error: null }).eq("id", p.id);
   }
   return ids.length;

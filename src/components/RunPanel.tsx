@@ -1,53 +1,94 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
-/** Runs discovery, then walks each prospect through the pipeline one step at a time. */
-export default function RunPanel({ campaignId, prospectIds, hasProspects }: { campaignId: string; prospectIds: string[]; hasProspects: boolean }) {
+const WORKERS = 4; // businesses designed at the same time
+const RETRYABLE = /429|rate|quota|overloaded|timeout|503|502|fetch failed|ECONNRESET/i;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Finds businesses, then runs several of them through the pipeline at once.
+ * Rate-limit errors wait and retry; other errors are saved on that business and the rest carry on.
+ */
+export default function RunPanel({ campaignId, prospectIds, hasProspects, maxBatch }: { campaignId: string; prospectIds: string[]; hasProspects: boolean; maxBatch: number }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [log, setLog] = useState<string[]>([]);
-  const say = (s: string) => setLog((l) => [s, ...l].slice(0, 8));
+  const [done, setDone] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [status, setStatus] = useState("");
+  const stop = useRef(false);
 
   const discover = async () => {
     setBusy(true);
-    say("Searching Google for businesses…");
+    setStatus("Searching Google for businesses");
     const r = await fetch(`/api/campaigns/${campaignId}/discover`, { method: "POST" });
-    const j = await r.json();
-    say(r.ok ? `Found ${j.kept} businesses that pass the filters` : `Error: ${j.error}`);
+    const j = await r.json().catch(() => ({ error: "Search failed" }));
+    setStatus(r.ok ? `Found ${j.kept} businesses that pass the filters` : j.error);
     setBusy(false);
     router.refresh();
   };
 
-  const run = async () => {
-    setBusy(true);
-    for (const [i, id] of prospectIds.entries()) {
-      for (let step = 0; step < 16; step++) {
-        const r = await fetch(`/api/prospects/${id}/advance`, { method: "POST" });
-        const j = await r.json();
-        if (!r.ok) { say(`#${i + 1}: ${j.error}`); if (/cap|Settings/.test(j.error)) { setBusy(false); router.refresh(); return; } break; }
-        say(`#${i + 1} of ${prospectIds.length}: ${j.stage === "making art" ? "designing artwork…" : j.stage}`);
-        if (["drafted", "skipped"].includes(j.stage)) break;
+  const runOne = async (id: string): Promise<string | null> => {
+    for (let step = 0, tries = 0; step < 16 && !stop.current; ) {
+      const r = await fetch(`/api/prospects/${id}/advance`, { method: "POST" }).catch(() => null);
+      const j = r ? await r.json().catch(() => ({ error: `Server error ${r.status}` })) : { error: "fetch failed" };
+      if (!r?.ok) {
+        if (RETRYABLE.test(j.error ?? "") && tries < 4) { tries++; await wait(15000 * tries); continue; }
+        return j.error ?? "Failed";
       }
-      router.refresh();
+      tries = 0;
+      step++;
+      if (["drafted", "skipped"].includes(j.stage)) return null;
     }
-    say("Done. Open each prospect to review the designs and email.");
-    setBusy(false);
+    return null;
   };
 
+  const run = async () => {
+    stop.current = false;
+    setBusy(true);
+    setDone(0);
+    setTotal(prospectIds.length);
+    setStatus("Running");
+    const queue = [...prospectIds];
+    let fatal = "";
+    const worker = async () => {
+      while (queue.length && !stop.current && !fatal) {
+        const id = queue.shift()!;
+        const err = await runOne(id);
+        if (err && /credits|cap|Settings/i.test(err)) { fatal = err; stop.current = true; }
+        setDone((d) => d + 1);
+        router.refresh();
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(WORKERS, queue.length) }, worker));
+    setStatus(fatal || (stop.current ? "Stopped" : "Done. Everything that's ready is in Outreach."));
+    setBusy(false);
+    router.refresh();
+  };
+
+  const pct = total ? Math.round((done / total) * 100) : 0;
   return (
-    <div className="card flex flex-wrap items-center gap-3">
+    <div className="panel flex flex-wrap items-center gap-4 p-4">
       {!hasProspects ? (
-        <button disabled={busy} onClick={discover} className="btn-primary">Find businesses</button>
+        <button disabled={busy} onClick={discover} className="btn-primary">{busy ? "Searching" : "Find businesses"}</button>
+      ) : busy && total ? (
+        <button onClick={() => { stop.current = true; setStatus("Stopping after the current step"); }} className="btn-ghost">Stop</button>
       ) : (
         <>
           <button disabled={busy || !prospectIds.length} onClick={run} className="btn-primary">
-            {prospectIds.length ? `Design and draft for ${prospectIds.length} prospects` : "All prospects are drafted"}
+            {prospectIds.length ? `Design ${prospectIds.length} ${prospectIds.length === 1 ? "business" : "businesses"}` : "Everything is designed"}
           </button>
           <button disabled={busy} onClick={discover} className="btn-ghost">Find more</button>
         </>
       )}
-      <div className="min-w-0 flex-1 text-sm text-neutral-600">{log.map((l, i) => <div key={i} className={i ? "opacity-60" : ""}>{l}</div>)}</div>
+      <div className="grid min-w-48 flex-1 gap-1.5">
+        {busy && total > 0 && (
+          <div className="h-1.5 overflow-hidden rounded-full bg-steel-2"><div className="h-full bg-cyan transition-[width] duration-500" style={{ width: `${pct}%` }} /></div>
+        )}
+        <p className="text-sm text-ink-2" aria-live="polite">
+          {busy && total ? `${done} of ${total} done · ${WORKERS} at a time · keep this tab open` : status || `Up to ${maxBatch} businesses per search. Each designed business uses 1 credit.`}
+        </p>
+      </div>
     </div>
   );
 }

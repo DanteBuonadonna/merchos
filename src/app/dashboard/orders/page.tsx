@@ -1,43 +1,67 @@
+import Link from "next/link";
 import { requireAgency } from "@/lib/session";
 import { admin } from "@/lib/supabase/admin";
 import { money } from "@/lib/core/quote";
+
+const STATUS: Record<string, { label: string; dot: string }> = {
+  invoiced: { label: "Invoice sent", dot: "bg-warn" },
+  paid: { label: "Paid", dot: "bg-ok" },
+  in_production: { label: "In production", dot: "bg-cyan" },
+  shipped: { label: "Shipped", dot: "bg-ink" },
+};
 
 export default async function Orders() {
   const { agency } = await requireAgency();
   const { data: orders } = await admin()
     .from("orders")
-    .select("*, proposal:proposals(prospect:prospects(business:businesses(name)))")
+    .select("*, proposal:proposals(prospect_id, prospect:prospects(business:businesses(name)))")
     .eq("agency_id", agency.id)
     .order("created_at", { ascending: false });
 
   return (
-    <div className="grid gap-4">
-      <h1 className="text-2xl font-extrabold">Orders</h1>
-      {!orders?.length && <p className="text-neutral-500">No orders yet. They appear here when a business signs a proposal.</p>}
-      {(orders ?? []).map((o) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const name = (o.proposal as any)?.prospect?.business?.name;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const qty = (o.items as any[]).reduce((s, i) => s + i.qty, 0);
-        return (
-          <div key={o.id} className="card grid gap-2">
-            <div className="flex flex-wrap items-center gap-3">
-              <b className="text-lg">{name}</b><span className="pill">{o.status}</span>
-              <span className="ml-auto text-xl font-extrabold">{money(Number(o.subtotal))}</span>
-            </div>
-            <div className="text-sm text-neutral-600">{qty} pieces · signed by {o.signer_name} on {new Date(o.signed_at).toLocaleDateString()} · terms {o.terms_version}</div>
-            <ul className="text-sm">
-              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-              {(o.items as any[]).map((i, k) => <li key={k}>{i.qty} × {i.title} at {money(i.unit_price)}</li>)}
-            </ul>
-            <div className="flex flex-wrap gap-3 text-sm">
-              {o.invoice_url && <a className="font-semibold text-[var(--brand)] underline" href={o.invoice_url} target="_blank">Invoice</a>}
-              {o.printify_order_id && <span>Printify order {o.printify_order_id}</span>}
-              {o.status === "paid" && !o.printify_order_id && <span className="text-amber-700">Paid. Place the Printify order by hand, or turn on PLACE_ORDERS.</span>}
-            </div>
-          </div>
-        );
-      })}
+    <div className="grid gap-8">
+      <header className="grid gap-2">
+        <h1 className="h-page">Orders</h1>
+        <p className="hint">Signed proposals. Production starts when the invoice is paid.</p>
+      </header>
+      {orders?.length ? (
+        <div className="grid gap-4">
+          {orders.map((o) => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const pr = o.proposal as any;
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const items = o.items as any[];
+            const qty = items.reduce((s, i) => s + i.qty, 0);
+            const st = STATUS[o.status] ?? { label: o.status, dot: "bg-ink-3" };
+            return (
+              <article key={o.id} className="panel grid gap-4 p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="grid gap-1">
+                    <Link href={`/dashboard/prospects/${pr?.prospect_id}`} className="text-lg font-semibold hover:text-cyan-deep">{pr?.prospect?.business?.name}</Link>
+                    <span className="text-sm text-ink-3">{qty} pieces · signed by {o.signer_name} on {new Date(o.signed_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
+                  </div>
+                  <div className="grid justify-items-end gap-1">
+                    <span className="figure text-2xl">{money(Number(o.subtotal))}</span>
+                    <span className="inline-flex items-center gap-2 text-sm"><span className={`size-2 rounded-full ${st.dot}`} />{st.label}</span>
+                  </div>
+                </div>
+                <table className="table-run">
+                  <tbody>
+                    {items.map((i, k) => <tr key={k}><td>{i.title}</td><td className="figure text-right">{i.qty}</td><td className="w-28 text-right text-ink-2">{money(i.unit_price)}</td></tr>)}
+                  </tbody>
+                </table>
+                <div className="flex flex-wrap gap-4 text-sm">
+                  {o.invoice_url && <a className="font-medium text-cyan-deep hover:underline" href={o.invoice_url} target="_blank">View invoice</a>}
+                  {o.printify_order_id && <span className="text-ink-2">Printify order {o.printify_order_id}</span>}
+                  {o.status === "paid" && !o.printify_order_id && <span className="text-warn">Paid. Place the Printify order by hand, or turn on automatic orders.</span>}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="panel grid gap-2 p-8"><h2 className="h-section">No orders yet</h2><p className="hint">They show up here as soon as a business signs its proposal.</p></div>
+      )}
     </div>
   );
 }

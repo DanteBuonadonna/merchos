@@ -25,16 +25,16 @@ export default function EmailEditor({ message, defaultTo }: { message: Msg; defa
   };
 
   return (
-    <section className="card grid gap-3">
-      <div className="flex items-center justify-between"><h2 className="text-xl font-extrabold">Email</h2><span className="pill">{message.status}</span></div>
+    <div className="panel grid gap-4 p-5">
+      <div className="flex items-center justify-between"><span className="text-sm text-ink-2">Draft written for this business</span><span className="pill">{sent ? "Sent" : message.status === "approved" ? "Approved" : "Draft"}</span></div>
       <label className="label">To<input className="input" value={to} onChange={(e) => setTo(e.target.value)} disabled={sent} placeholder="owner@business.com" /></label>
       <label className="label">Subject<input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} disabled={sent} /></label>
       <label className="label">Message<textarea className="input min-h-56" value={body} onChange={(e) => setBody(e.target.value)} disabled={sent} /></label>
-      <p className="text-xs text-neutral-500">Your signature, a mockup image and an opt-out line with your address are added automatically.</p>
+      <p className="text-xs text-ink-3">Your signature, a mockup image and an opt-out line with your address are added automatically.</p>
       <div className="flex items-center gap-3">
         <button className="btn-primary" disabled={busy || sent} onClick={send}>{sent ? `Sent ${message.sent_at ? new Date(message.sent_at).toLocaleDateString() : ""}` : "Approve and send"}</button>
-        <span className="text-sm">{note}</span>
+        <span className="text-sm text-ink-2" aria-live="polite">{note}</span>
       </div>
-    </section>
+    </div>
   );
 }

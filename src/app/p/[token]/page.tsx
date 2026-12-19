@@ -29,33 +29,50 @@ export default async function Proposal({ params }: { params: Promise<{ token: st
   const tiers = prop.qty_tiers as Tier[];
 
   return (
-    <div style={{ ["--brand" as string]: a.brand_color ?? "#2747d6" }} className="min-h-screen bg-neutral-50">
-      <header className="bg-[var(--brand)] px-4 py-10 text-white">
-        <div className="mx-auto max-w-5xl">
-          <div className="text-sm font-semibold opacity-80">{a.name}</div>
-          <h1 className="mt-2 text-4xl font-extrabold tracking-tight sm:text-5xl">Merch concepts for {bizName}</h1>
-          <p className="mt-3 max-w-2xl opacity-90">We made these with your branding. Pick what you like, choose sizes, and we&apos;ll handle production and shipping.</p>
+    <div style={{ ["--brand" as string]: a.brand_color ?? "#0089cc" }} className="min-h-screen bg-white">
+      <header className="border-b border-line">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4">
+          <span className="text-sm font-semibold">{a.name}</span>
+          <a href={`/api/proposals/${token}/lookbook`} className="btn-ghost btn-sm">Download lookbook (PDF)</a>
         </div>
       </header>
-      <main className="mx-auto grid max-w-5xl gap-8 px-4 py-10">
-        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <main className="mx-auto grid max-w-6xl gap-14 px-5 py-12">
+        <section className="grid gap-4">
+          <h1 className="display max-w-4xl text-4xl sm:text-6xl">Merch for {bizName}</h1>
+          <p className="max-w-2xl text-lg leading-relaxed text-ink-2">We designed these around your brand. Choose the pieces you like and the sizes you need. We print everything and ship it to your door.</p>
+        </section>
+
+        <section className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
           {(designs ?? []).map((d) => (
-            <figure key={d.id} className="card p-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={d.mockup_urls[0]} alt={name(d)} className="aspect-square w-full rounded-xl bg-neutral-100 object-cover" />
-              <figcaption className="mt-3 flex items-center justify-between"><b>{name(d)}</b><span>{money(Number(d.unit_price))} each</span></figcaption>
+            <figure key={d.id} className="grid gap-3">
+              <div className="overflow-hidden rounded-md border border-line bg-white">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={d.mockup_urls[0]} alt={name(d)} className="aspect-square w-full object-cover" />
+              </div>
+              <figcaption className="flex items-baseline justify-between gap-3">
+                <span className="font-semibold">{name(d)}</span>
+                <span className="figure">{money(Number(d.unit_price))}<span className="font-normal text-ink-3"> each</span></span>
+              </figcaption>
             </figure>
           ))}
         </section>
-        <section className="card">
-          <h2 className="text-xl font-extrabold">Pricing</h2>
-          <div className="mt-3 flex flex-wrap gap-3">
+
+        <section className="grid gap-5 border-t border-line pt-10">
+          <div className="grid gap-1">
+            <h2 className="display text-2xl">Pricing</h2>
+            <p className="text-ink-2">Mix products, colors and sizes. The more pieces in one order, the lower the price of every piece.</p>
+          </div>
+          <div className="grid gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-3">
             {tiers.map((t) => (
-              <div key={t.qty} className="rounded-xl bg-neutral-100 px-4 py-3"><div className="text-2xl font-extrabold">{t.qty}+</div><div className="text-sm">{t.discount ? `${Math.round(t.discount * 100)}% off every piece` : "Base price"}</div></div>
+              <div key={t.qty} className="grid gap-1 bg-white p-5">
+                <span className="figure text-3xl">{t.qty}+ pieces</span>
+                <span className="text-sm text-ink-2">{t.discount ? `${Math.round(t.discount * 100)}% off every piece` : "Prices as shown"}</span>
+              </div>
             ))}
           </div>
-          <p className="mt-3 text-sm text-neutral-600">Minimum order {a.min_order_qty} pieces in total, mixed across products and sizes.</p>
+          <p className="text-sm text-ink-3">Minimum order {a.min_order_qty} pieces in total.</p>
         </section>
+
         {prop.status === "open" ? (
           <AcceptForm
             token={token}
@@ -66,9 +83,9 @@ export default async function Proposal({ params }: { params: Promise<{ token: st
             termsVersion={TERMS_VERSION}
           />
         ) : (
-          <div className="card text-lg font-semibold">This proposal has been accepted. Thank you!</div>
+          <div className="panel p-6"><h2 className="display text-xl">Order received</h2><p className="mt-2 text-ink-2">Thank you. We&apos;ll be in touch about production and delivery.</p></div>
         )}
-        <footer className="text-sm text-neutral-500">{a.name}{a.sender_email ? ` · ${a.sender_email}` : ""}{a.postal_address ? ` · ${a.postal_address}` : ""}</footer>
+        <footer className="border-t border-line pt-6 text-sm text-ink-3">{a.name}{a.sender_email ? ` · ${a.sender_email}` : ""}{a.postal_address ? ` · ${a.postal_address}` : ""}</footer>
       </main>
     </div>
   );

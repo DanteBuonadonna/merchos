@@ -16,6 +16,8 @@ export type Agency = {
   shipping_per_unit: number;
   min_order_qty: number;
   printify_shop_id: string | null;
+  credits_unlimited?: boolean;
+  plan?: string;
 };
 
 /**
