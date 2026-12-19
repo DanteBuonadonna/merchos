@@ -36,7 +36,21 @@ export function isDarkColor(color: string) {
   return false;
 }
 
-export const colorOf = (variantTitle: string) => variantTitle.split(" / ")[0].trim();
+const SIZE_RE = /^(xxs|xs|s|m|l|xl|xxl|xxxl|[2-6]xl|one size|os|youth .+|\d+(\.\d+)?(oz| ?in))$/i;
+
+/**
+ * Printify variant titles put color and size in either order ("Black / L" or "L / Black"),
+ * and hats add extras ("White / Light Brown patch / One size"). The color is the first part that isn't a size.
+ */
+export function splitVariant(title: string) {
+  const parts = title.split(" / ").map((p) => p.trim());
+  const ci = parts.findIndex((p) => !SIZE_RE.test(p));
+  const color = ci >= 0 ? parts[ci] : parts[0];
+  const rest = parts.filter((_, i) => i !== (ci >= 0 ? ci : 0));
+  return { color, size: rest.join(" / ") || "One size" };
+}
+
+export const colorOf = (variantTitle: string) => splitVariant(variantTitle).color;
 
 /** Blanks worth offering first: heavier, softer pieces that local spots actually sell. */
 export const RECOMMENDED = [

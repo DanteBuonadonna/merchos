@@ -1,13 +1,13 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { RECOMMENDED, looksFor, isDarkColor } from "@/lib/catalog";
+import { RECOMMENDED, looksFor, isDarkColor, colorOf } from "@/lib/catalog";
 
 type BP = { id: number; title: string; brand: string; model: string };
 type Prov = { id: number; title: string };
 type Var = { id: number; title: string; options: Record<string, string>; placeholders?: { position: string }[] };
 
-const colorName = (v: Var) => v.options.color ?? v.title.split(" / ")[0];
+const colorName = (v: Var) => v.options.color ?? colorOf(v.title);
 const recommendedFor = (b: BP) => RECOMMENDED.find((r) => r.match.test(`${b.brand} ${b.model} ${b.title}`));
 
 export default function TemplateBuilder() {

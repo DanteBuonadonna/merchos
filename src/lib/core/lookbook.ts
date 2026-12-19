@@ -6,7 +6,7 @@ import { PDFDocument, rgb } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { admin } from "@/lib/supabase/admin";
 import { env } from "@/lib/env";
-import { lookByKey } from "@/lib/catalog";
+import { lookByKey, colorOf } from "@/lib/catalog";
 
 const font = (f: string) => readFile(path.join(process.cwd(), "node_modules/@fontsource", f));
 
@@ -119,7 +119,7 @@ export async function buildPdf(prospectId: string, agencyId?: string) {
     page.drawText(lookByKey(d.look)?.label ?? "", { x, y: H - 172, size: 12, font: body, color: MUTED });
     page.drawText("PER PIECE", { x, y: H - 230, size: 8, font: mono, color: MUTED });
     page.drawText(`$${Number(d.unit_price).toFixed(2)}`, { x, y: H - 262, size: 30, font: head, color: INK });
-    const colors = [...new Set((d.variants as { title: string }[]).map((v) => v.title.split(" / ")[0]))].slice(0, 8);
+    const colors = [...new Set((d.variants as { title: string }[]).map((v) => colorOf(v.title)))].slice(0, 8);
     page.drawText("COLORS", { x, y: H - 310, size: 8, font: mono, color: MUTED });
     colors.forEach((c, k) => page.drawText(c, { x, y: H - 328 - k * 15, size: 10, font: body, color: INK }));
   }

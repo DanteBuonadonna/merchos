@@ -10,6 +10,7 @@ import { unitPrice, tiersFor } from "@/lib/core/quote";
 import type { Agency } from "@/lib/session";
 import { lookByKey, isDarkColor, colorOf, type Look, type Placement } from "@/lib/catalog";
 import { makeNextArt } from "@/lib/core/art";
+import { inkMask, paintMask } from "@/lib/adapters/artwork";
 
 export type Brand = {
   fit: boolean;
@@ -169,6 +170,20 @@ async function makeDesigns(agency: Agency, p: any) {
     return up.id;
   };
 
+  // Leather patches: the brand color disappears on brown, so the mark goes on in solid black.
+  let patchId: string | null = null;
+  const patchImageId = async () => {
+    if (patchId) return patchId;
+    const raw = p.brand?.raw_mark as string | undefined;
+    if (!raw) return printifyId("mark", "light");
+    const { data } = await db.storage.from("assets").download(raw);
+    const { mask } = await inkMask(Buffer.from(await data!.arrayBuffer()));
+    const black = await paintMask(mask, "#141414", 2400);
+    const up = await pf.uploadImage(`${p.business.name}-patch.png`.replace(/[^\w.-]+/g, "-"), black.toString("base64"));
+    patchId = up.id;
+    return patchId;
+  };
+
   // Keep the art inside the print area: shrink it if it's too tall, and move it so it never runs off the top or bottom.
   const fit = (pl: Placement, area: { width: number; height: number } | undefined, art: { width: number; height: number } | undefined) => {
     if (!area || !art?.width || !art?.height) return { x: pl.x, y: pl.y, scale: pl.scale };
@@ -219,7 +234,8 @@ async function makeDesigns(agency: Agency, p: any) {
         const area = areaCache.get(key)!.get(lightIds[0])?.find((a) => a.position === pl.position);
         const asset = byKind.get(`${pl.art}_light`);
         const f = fit(pl, area, asset ? { width: asset.width, height: asset.height } : undefined);
-        placeholders.push({ position: pl.position, images: [{ id: await printifyId(pl.art, "light"), x: f.x, y: f.y, scale: f.scale, angle: 0 }] });
+        const imageId = onPatch && pl.art === "mark" ? await patchImageId() : await printifyId(pl.art, "light");
+        placeholders.push({ position: pl.position, images: [{ id: imageId, x: f.x, y: f.y, scale: f.scale, angle: 0 }] });
       }
       const printAreas = [{ variant_ids: lightIds, placeholders }];
       if (!printAreas.length) continue;

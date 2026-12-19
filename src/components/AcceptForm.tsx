@@ -1,11 +1,12 @@
 "use client";
+import { splitVariant } from "@/lib/catalog";
 import { useMemo, useState } from "react";
 
 type Variant = { id: number; title: string; cost_cents: number };
 type Design = { id: string; label: string; unitPrice: number; variants: Variant[] };
 type Tier = { qty: number; discount: number };
 
-const split = (t: string) => { const [color, ...rest] = t.split(" / "); return { color, size: rest.join(" / ") || "One size" }; };
+const split = splitVariant;
 const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL", "One size"];
 
 export default function AcceptForm({ token, minQty, tiers, designs, terms, termsVersion }: {
