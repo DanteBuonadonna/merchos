@@ -13,11 +13,12 @@ export default async function DashLayout({ children }: { children: React.ReactNo
   const { agency } = await requireAgency();
   const live = [flags.sendEmail && "email", flags.createInvoices && "invoices", flags.placeOrders && "orders"].filter(Boolean);
   const db = admin();
-  const [{ balance, used }, { count: ready }, { data: exCampaign }, { data: exProspect }] = await Promise.all([
+  const [{ balance, used }, { count: ready }, { data: exCampaign }, { data: exProspect }, { count: changes }] = await Promise.all([
     creditBalance(agency.id),
     db.from("prospects").select("id", { count: "exact", head: true }).eq("agency_id", agency.id).eq("stage", "drafted"),
     db.from("campaigns").select("id").eq("agency_id", agency.id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     db.from("prospects").select("id").eq("agency_id", agency.id).in("stage", ["drafted", "sent", "replied", "accepted", "paid"]).limit(1).maybeSingle(),
+    db.from("change_requests").select("id", { count: "exact", head: true }).eq("agency_id", agency.id).eq("status", "open"),
   ]);
   const stops = tourStops({ campaignId: exCampaign?.id, prospectId: exProspect?.id });
 
@@ -28,7 +29,7 @@ export default async function DashLayout({ children }: { children: React.ReactNo
           <Link href="/dashboard" aria-label="MerchOS home"><Logo /></Link>
           <span className="text-xs text-ink-3 md:hidden">{agency.name}</span>
         </div>
-        <Nav counts={{ Outreach: ready ?? 0 }} />
+        <Nav counts={{ Outreach: ready ?? 0, Designs: changes ?? 0 }} />
         <div className="mt-auto hidden gap-3 md:grid">
           <Link href="/dashboard/welcome" className={`rounded-md px-3 py-2 text-sm font-medium ${agency.onboarded ? "text-ink-3 hover:text-ink" : "bg-cyan-wash text-cyan-deep"}`}>
             {agency.onboarded ? "Setup guide and tour" : "Finish setting up"}

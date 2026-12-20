@@ -4,8 +4,6 @@ import { admin } from "@/lib/supabase/admin";
 import { env } from "@/lib/env";
 import { town } from "@/lib/ui";
 
-const STAGES_WITH_ART = ["art_ready", "designed", "drafted", "sent", "won"];
-
 /** Every brand you've designed for, in one place. Pick one to revise its logo artwork and rebuild the mockups. */
 export default async function Designs({ searchParams }: { searchParams: Promise<{ q?: string; show?: string }> }) {
   const { q = "", show = "all" } = await searchParams;
