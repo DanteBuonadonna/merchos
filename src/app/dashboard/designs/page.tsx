@@ -53,7 +53,7 @@ export default async function Designs({ searchParams }: { searchParams: Promise<
         <form className="flex gap-2" action="/dashboard/designs">
           {show !== "all" && <input type="hidden" name="show" value={show} />}
           <input name="q" defaultValue={q} placeholder="Search businesses" className="input w-60" aria-label="Search businesses" />
-          <button className="btn">Search</button>
+          <button className="btn-ghost">Search</button>
         </form>
       </header>
 
@@ -97,7 +97,7 @@ export default async function Designs({ searchParams }: { searchParams: Promise<
         <div className="panel grid justify-items-start gap-3 p-6">
           <p className="font-semibold">{term || show === "changes" ? "Nothing matches." : "No designs yet."}</p>
           <p className="hint">{term || show === "changes" ? "Try another name, or show all brands." : "Run a campaign and every business it designs for shows up here."}</p>
-          <Link href={term || show === "changes" ? "/dashboard/designs" : "/dashboard/campaigns"} className="btn">{term || show === "changes" ? "Show all" : "Go to campaigns"}</Link>
+          <Link href={term || show === "changes" ? "/dashboard/designs" : "/dashboard/campaigns"} className="btn-ghost">{term || show === "changes" ? "Show all" : "Go to campaigns"}</Link>
         </div>
       )}
     </div>

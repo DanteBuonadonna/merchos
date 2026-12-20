@@ -29,6 +29,11 @@ export type Agency = {
   site_tagline?: string | null;
   pricing_set?: boolean;
   plan?: string;
+  stripe_customer_id?: string | null;
+  stripe_subscription_id?: string | null;
+  plan_status?: string | null;
+  plan_renews_at?: string | null;
+  plan_cancels?: boolean;
 };
 
 /**

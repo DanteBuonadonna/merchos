@@ -4,9 +4,11 @@ import { stripe } from "@/lib/adapters/stripe";
 import { env } from "@/lib/env";
 import { admin } from "@/lib/supabase/admin";
 import { onInvoicePaid } from "@/lib/core/orders";
+import { fulfilCheckout, onPlanInvoice, syncSubscription } from "@/lib/billing";
 
 /**
- * Stripe calls this when an invoice is paid, on our account or on a studio's connected account.
+ * Stripe calls this for paid invoices (merch orders on studio accounts, MerchOS plans on ours), finished
+ * checkouts, and plan changes.
  * The signature check (against either endpoint's secret) stops anyone else from faking it.
  */
 export async function POST(req: Request) {
@@ -18,8 +20,14 @@ export async function POST(req: Request) {
   }
   if (!event) return NextResponse.json({ error: "Bad signature" }, { status: 400 });
 
+  const platform = !event.account; // events from a studio's own Stripe account are never MerchOS plan events
   if (event.type === "invoice.paid") {
-    await onInvoicePaid((event.data.object as { id: string }).id);
+    const id = (event.data.object as { id: string }).id;
+    if (!(platform && (await onPlanInvoice(id)))) await onInvoicePaid(id);
+  } else if (platform && event.type === "checkout.session.completed") {
+    await fulfilCheckout((event.data.object as Stripe.Checkout.Session).id);
+  } else if (platform && (event.type === "customer.subscription.updated" || event.type === "customer.subscription.deleted")) {
+    await syncSubscription(event.data.object as Stripe.Subscription);
   } else if (event.type === "account.updated") {
     const a = event.data.object as Stripe.Account;
     await admin().from("agencies").update({ stripe_charges_enabled: !!a.charges_enabled }).eq("stripe_account_id", a.id);
